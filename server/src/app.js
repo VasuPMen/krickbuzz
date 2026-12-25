@@ -1,10 +1,13 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
 import pinoHttp from 'pino-http';
 import { requestId } from './middleware/requestId.js';
 import { createErrorHandler, notFound } from './middleware/errorHandler.js';
 import { createApiRouter } from './routes/index.js';
 import { createHealthService } from './services/health.service.js';
+import { buildAuth } from './security/buildAuth.js';
 
 /**
  * Builds the Express application without starting a listener.
@@ -13,6 +16,9 @@ import { createHealthService } from './services/health.service.js';
 export function createApp({ config, logger, prisma = null, redis = null }) {
   const app = express();
   app.disable('x-powered-by');
+  // Trust exactly the configured number of proxy hops, never "true" (which trusts any client-sent
+  // X-Forwarded-For). Zero means the socket address is the client, which is correct without a proxy.
+  app.set('trust proxy', config.TRUST_PROXY_HOPS ?? 0);
 
   app.use(requestId);
   app.use(
@@ -22,11 +28,14 @@ export function createApp({ config, logger, prisma = null, redis = null }) {
       customLogLevel: (req, res, error) => (error || res.statusCode >= 500 ? 'error' : 'info'),
     }),
   );
+  app.use(helmet());
   app.use(cors({ origin: config.FRONTEND_URL, credentials: true }));
+  app.use(cookieParser());
   app.use(express.json({ limit: '100kb' }));
 
   const healthService = createHealthService({ prisma, redis, logger });
-  app.use('/api', createApiRouter({ healthService }));
+  const auth = buildAuth({ config, prisma, logger });
+  app.use('/api', createApiRouter({ healthService, auth, config }));
 
   app.use(notFound);
   app.use(createErrorHandler(logger));

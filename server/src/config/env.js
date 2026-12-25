@@ -14,6 +14,11 @@ const envSchema = z
     JWT_EXPIRES_IN: z.string().default('15m'),
     REFRESH_TOKEN_SECRET: optionalSecret,
     REFRESH_TOKEN_EXPIRES_IN: z.string().default('7d'),
+    BCRYPT_ROUNDS: z.coerce.number().int().min(10).max(15).default(12),
+    AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10000).default(20),
+    // Number of reverse proxies in front of the API that append to X-Forwarded-For. Must match the
+    // real deployment: a wrong value lets clients spoof their IP and bypass rate limits.
+    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).optional(),
     AI_PROVIDER: z.enum(['groq', 'gemini']).default('groq'),
     GROQ_API_KEY: z.string().optional(),
     GROQ_MODEL: z.string().optional(),
@@ -28,6 +33,9 @@ const envSchema = z
       if (!env[key]) {
         ctx.addIssue({ code: 'custom', path: [key], message: 'required in production' });
       }
+    }
+    if (env.TRUST_PROXY_HOPS === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['TRUST_PROXY_HOPS'], message: 'required in production (set to the number of proxies in front of the API)' });
     }
   });
 

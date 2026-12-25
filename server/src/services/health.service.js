@@ -19,7 +19,8 @@ async function runCheck(name, logger, fn) {
     await withTimeout(fn(), CHECK_TIMEOUT_MS);
     return { status: 'up', latencyMs: Date.now() - started };
   } catch (error) {
-    logger?.warn({ check: name, errorName: error.name, message: error.message }, 'health check failed');
+    // Log the error class only. Driver messages can include hosts and connection details.
+    logger?.warn({ check: name, errorName: error.name }, 'health check failed');
     return { status: 'down', latencyMs: Date.now() - started, error: 'unreachable' };
   }
 }

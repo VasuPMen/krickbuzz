@@ -1,4 +1,5 @@
 import { AppError } from '../utils/AppError.js';
+import { safeError } from '../config/logger.js';
 
 /** Returns a 404 JSON response for unmatched routes. */
 export function notFound(req, res) {
@@ -23,6 +24,18 @@ export function createErrorHandler(logger) {
       });
     }
 
+    if (err?.name === 'ZodError') {
+      // Report field paths and messages only, never the submitted values.
+      return res.status(422).json({
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Request validation failed',
+          details: err.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
+          requestId: req.id,
+        },
+      });
+    }
+
     if (err instanceof AppError) {
       return res.status(err.statusCode).json({
         error: {
@@ -34,7 +47,8 @@ export function createErrorHandler(logger) {
       });
     }
 
-    logger?.error({ err, requestId: req.id }, 'unhandled error');
+    // Stack traces are not logged: they can include request-derived values and driver text.
+    logger?.error({ error: safeError(err), requestId: req.id }, 'unhandled error');
     return res.status(500).json({
       error: { code: 'INTERNAL_ERROR', message: 'Internal server error', requestId: req.id },
     });

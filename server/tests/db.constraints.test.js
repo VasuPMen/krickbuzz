@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
+import { getTestDb, closeTestDb } from './helpers/testDb.js';
 
 // Database integration tests. They run ONLY when TEST_DATABASE_URL is set, and must point at a
 // disposable database or branch. They never read DATABASE_URL, so production is never targeted.
@@ -15,7 +16,7 @@ describeDb('database constraints (disposable test database)', () => {
     expect(promise).rejects.toThrow(pattern ?? /./);
 
   beforeAll(async () => {
-    db = new PrismaClient({ datasources: { db: { url: testUrl } } });
+    db = getTestDb(testUrl);
     await db.$connect();
 
     const admin = await db.user.create({
@@ -55,7 +56,7 @@ describeDb('database constraints (disposable test database)', () => {
   });
 
   afterAll(async () => {
-    await db?.$disconnect();
+    await closeTestDb();
   });
 
   const delivery = (overrides = {}) => ({
