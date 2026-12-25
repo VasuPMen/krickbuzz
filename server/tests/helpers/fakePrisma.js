@@ -79,8 +79,17 @@ function table(name, uniqueFields, failures) {
       hits.forEach((r) => Object.assign(r, data));
       return { count: hits.length };
     },
-    async count({ where }) {
+    async count({ where } = {}) {
       return rows.filter((r) => matches(r, where)).length;
+    },
+    async findMany({ where = {}, orderBy, skip = 0, take } = {}) {
+      let hits = rows.filter((r) => matches(r, where));
+      if (orderBy) {
+        const [field, direction] = Object.entries(orderBy)[0];
+        const sign = direction === 'desc' ? -1 : 1;
+        hits = [...hits].sort((a, b) => (a[field] > b[field] ? 1 : a[field] < b[field] ? -1 : 0) * sign);
+      }
+      return hits.slice(skip, take === undefined ? undefined : skip + take).map((r) => ({ ...r }));
     },
   };
   return api;
@@ -91,7 +100,13 @@ export function createFakePrisma() {
   const users = table('user', ['email'], failures);
   const refreshTokens = table('refreshToken', ['tokenHash'], failures);
   const auditLogs = table('auditLog', [], failures);
-  const all = [users, refreshTokens, auditLogs];
+  const tournaments = table('tournament', [], failures);
+  const teams = table('team', ['name'], failures);
+  const players = table('player', [], failures);
+  const matches = table('match', [], failures);
+  const matchAssignments = table('matchAssignment', [], failures);
+  const platformConfiguration = table('platformConfiguration', [], failures);
+  const all = [users, refreshTokens, auditLogs, tournaments, teams, players, matches, matchAssignments, platformConfiguration];
 
   // Relation include: refreshToken.user
   refreshTokens.owner = (row) => users.rows.find((u) => u.id === row.userId);
@@ -121,6 +136,12 @@ export function createFakePrisma() {
     user: users,
     refreshToken: refreshTokens,
     auditLog: auditLogs,
+    tournament: tournaments,
+    team: teams,
+    player: players,
+    match: matches,
+    matchAssignment: matchAssignments,
+    platformConfiguration,
 
     /** Makes the next call to `model.op` (for example 'refreshToken.update') throw. */
     injectFailure(key) {

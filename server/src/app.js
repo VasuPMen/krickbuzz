@@ -35,7 +35,7 @@ export function createApp({ config, logger, prisma = null, redis = null }) {
 
   const healthService = createHealthService({ prisma, redis, logger });
   const auth = buildAuth({ config, prisma, logger });
-  app.use('/api', createApiRouter({ healthService, auth, config }));
+  app.use('/api', createApiRouter({ healthService, auth, config, prisma }));
 
   app.use(notFound);
   app.use(createErrorHandler(logger));
