@@ -1,0 +1,49 @@
+# Krikbuzz Live
+
+International T20I and ODI cricket platform. JavaScript only (no TypeScript).
+
+## Layout
+
+```
+client/   React + Vite frontend (React Router, TanStack Query, Zustand, Recharts)
+server/   Express API (Zod, pino, ioredis, Prisma) with Vitest + Supertest tests
+  prisma/ schema.prisma (datasource + generator only until Phase 2), seed.js
+.env      local configuration (git-ignored, never committed)
+.env.example  documented variable template
+```
+
+## Setup
+
+1. Copy `.env.example` to `.env` and fill in values locally. Never commit `.env`.
+2. Install dependencies:
+
+```powershell
+npm run install:all
+```
+
+## Commands
+
+| Task | Command |
+|---|---|
+| Start API and frontend together | `npm run dev` |
+| Start API only (port 4000) | `npm run dev:server` |
+| Start frontend only (port 5173) | `npm run dev:client` |
+| Production frontend build | `npm run build:client` |
+| Run server tests | `npm run test:server` |
+| Validate Prisma schema | `npm run db:validate` |
+| Run migrations (dev) | `npm run db:migrate` |
+| Deploy migrations (prod) | `npm --prefix server run db:deploy` |
+| Seed development data | `npm run db:seed` |
+
+`db:validate` only parses the schema, but Prisma still requires `DATABASE_URL` to be set. It makes no connection.
+
+## Health endpoints
+
+- `GET /api/health/live`: process is up. Does not touch dependencies.
+- `GET /api/health`: database (`SELECT 1`) and Redis (`PING`) checks. Returns 200 when both are up, otherwise 503 with per-check status. Error text is not returned.
+
+## Configuration rules
+
+- Only `VITE_`-prefixed variables reach the browser. Secrets must never use that prefix.
+- In `NODE_ENV=production`, startup fails if `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET` or `REFRESH_TOKEN_SECRET` is missing. Error messages list variable names only, never values.
+- Blank values are treated as unset.

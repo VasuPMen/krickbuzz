@@ -1,0 +1,51 @@
+import { z } from 'zod';
+
+const optionalSecret = z.string().min(32, 'must be at least 32 characters').optional();
+
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+    FRONTEND_URL: z.url().default('http://localhost:5173'),
+    API_BASE_URL: z.url().default('http://localhost:4000'),
+    DATABASE_URL: z.string().min(1).optional(),
+    REDIS_URL: z.string().min(1).optional(),
+    JWT_SECRET: optionalSecret,
+    JWT_EXPIRES_IN: z.string().default('15m'),
+    REFRESH_TOKEN_SECRET: optionalSecret,
+    REFRESH_TOKEN_EXPIRES_IN: z.string().default('7d'),
+    AI_PROVIDER: z.enum(['groq', 'gemini']).default('groq'),
+    GROQ_API_KEY: z.string().optional(),
+    GROQ_MODEL: z.string().optional(),
+    GEMINI_API_KEY: z.string().optional(),
+    GEMINI_MODEL: z.string().optional(),
+    LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  })
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV !== 'production') return;
+    // Production must be fully configured; failing here stops the process at startup.
+    for (const key of ['DATABASE_URL', 'REDIS_URL', 'JWT_SECRET', 'REFRESH_TOKEN_SECRET']) {
+      if (!env[key]) {
+        ctx.addIssue({ code: 'custom', path: [key], message: 'required in production' });
+      }
+    }
+  });
+
+/**
+ * Parses and validates environment configuration.
+ * Error messages list variable names only, never values, so secrets are not logged.
+ */
+export function loadEnv(source = process.env) {
+  // Blank values (e.g. "KEY=" in .env) count as unset, so defaults and required checks apply.
+  const cleaned = Object.fromEntries(
+    Object.entries(source).filter(([, value]) => value !== undefined && value !== ''),
+  );
+  const result = envSchema.safeParse(cleaned);
+  if (!result.success) {
+    const problems = result.error.issues.map((issue) => `${issue.path.join('.') || '(root)'}: ${issue.message}`);
+    const error = new Error(`Invalid environment configuration:\n  - ${problems.join('\n  - ')}`);
+    error.name = 'EnvConfigError';
+    throw error;
+  }
+  return Object.freeze(result.data);
+}

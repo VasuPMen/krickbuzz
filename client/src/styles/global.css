@@ -1,0 +1,73 @@
+:root {
+  --color-bg: #0f1420;
+  --color-surface: #182033;
+  --color-text: #e8ecf4;
+  --color-muted: #9aa6bf;
+  --color-accent: #34d399;
+  --color-danger: #f87171;
+  --color-warning: #fbbf24;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  line-height: 1.5;
+}
+
+a {
+  color: var(--color-accent);
+}
+
+.app-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 1.5rem;
+  background: var(--color-surface);
+}
+
+.app-header nav a {
+  margin-left: 1rem;
+}
+
+.brand {
+  font-weight: 700;
+  text-decoration: none;
+  color: var(--color-text);
+}
+
+.app-main {
+  padding: 1.5rem;
+  max-width: 960px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.health-list {
+  list-style: none;
+  padding: 0;
+}
+
+.health-list li {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--color-surface);
+}
+
+.status-up { color: var(--color-accent); }
+.status-down { color: var(--color-danger); }
+.status-not_configured { color: var(--color-warning); }
