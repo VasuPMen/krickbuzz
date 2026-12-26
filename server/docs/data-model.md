@@ -44,7 +44,7 @@ Enforced in the migration SQL (hand-written CHECKs, partial indexes and triggers
 - `team_country_code_format`: three uppercase letters.
 - Append-only triggers on `Delivery`, `MatchEvent` and `AuditLog` that reject UPDATE and DELETE.
 
-Enforced in the service layer (not yet built, Phases 5 to 7):
+Enforced in the service layer (the first two rules and operator assignment since Phase 5; the scoring rules come with Phases 6 and 7):
 - A playing XI has exactly 11 players from the team's squad, before a match can become READY.
 - Toss winner and batting team are participants of the match.
 - Operator is assigned to the match before scoring.
@@ -57,6 +57,16 @@ Enforced in the service layer (not yet built, Phases 5 to 7):
 - Corrections are new rows. Original deliveries are never edited.
 - Sessions can be deleted. Audit rows survive user deletion (`actorId` becomes null).
 
-## Not yet verified
+## Verification
 
-No database has been used for this phase. Constraint behaviour (rejected inserts, triggers blocking updates) still needs a run against a disposable test database.
+Constraint behaviour (rejected inserts, triggers blocking updates) is tested against PostgreSQL in `tests/db.constraints.test.js`. It runs when `TEST_DATABASE_URL` points to a disposable database.
+
+## Concurrency rules (Phase 5)
+
+- Every transaction that changes a match locks the match row first, then the operator row if it needs one. Lock waits are
+  limited to 2 seconds and end in a 409 (`MATCH_BUSY`, `OPERATOR_BUSY` or `RESOURCE_BUSY`) with nothing written.
+- A write is retried only if its transaction never started. If the connection fails after it started, the response is a
+  503 `DATABASE_OUTCOME_UNKNOWN` and the client must check the current state before trying again.
+- **Known limitation:** a program that writes to `MatchAssignment` directly, without locking the match first, can deadlock
+  with the service. PostgreSQL aborts one side completely (`40P01`). If that is the service's side, the API returns a 500
+  and saves nothing. Requests that go through the service cannot cause this with each other.

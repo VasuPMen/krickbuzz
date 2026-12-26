@@ -2,12 +2,13 @@ import { Router } from 'express';
 import { createHealthController } from '../controllers/health.controller.js';
 import { createAuthRouter } from './auth.routes.js';
 import { createSuperAdminRouter } from './superAdmin.routes.js';
+import { createAdminOpsRouter } from './adminOps.routes.js';
 
 /**
  * Registers all API routes under /api.
  * Later phases add their own route modules here.
  */
-export function createApiRouter({ healthService, auth, config, prisma }) {
+export function createApiRouter({ healthService, auth, config, prisma, logger }) {
   const router = Router();
   const health = createHealthController(healthService);
 
@@ -18,6 +19,7 @@ export function createApiRouter({ healthService, auth, config, prisma }) {
 
   router.use('/auth', createAuthRouter({ auth, config }));
   router.use('/super-admin', createSuperAdminRouter({ auth, prisma, healthService }));
+  router.use('/admin', createAdminOpsRouter({ auth, prisma, logger }));
 
   return router;
 }

@@ -291,11 +291,12 @@ export function createAuthService({
      */
     async resolveAccess({ userId, sessionId }) {
       if (typeof userId !== 'string' || typeof sessionId !== 'string') return null;
-      const user = await prisma.user.findUnique({ where: { id: userId } });
+      // Read-only lookups on every request: bounded retry for transient connection errors is safe here.
+      const user = await withConnectionRetry(() => prisma.user.findUnique({ where: { id: userId } }));
       if (!user || user.status !== 'ACTIVE') return null;
-      const live = await prisma.refreshToken.findFirst({
+      const live = await withConnectionRetry(() => prisma.refreshToken.findFirst({
         where: { familyId: sessionId, userId, revokedAt: null, expiresAt: { gt: now() } },
-      });
+      }));
       return live ? user : null;
     },
   };

@@ -22,6 +22,17 @@ export function canManageAccount(actor, target) {
 }
 
 /**
+ * Scoring Operator accounts (Phase 5 decision). An Admin may create, view and manage only the
+ * Scoring Operators it created. Admins cannot touch Admin, Super Admin or User accounts, and cannot
+ * change any account's role. Super Admin oversight is a separate, read-only path.
+ */
+export function canManageOperator(actor, target) {
+  if (!actor?.id || actor.role !== ROLES.ADMIN) return false;
+  if (!target?.id || target.role !== ROLES.SCORING_OPERATOR) return false;
+  return target.createdById === actor.id;
+}
+
+/**
  * Private resources (favourites, notifications, AI conversations, profile). The owner may act.
  * Super Admin may read for governance when `allowSuperAdminRead` is set. No one else may.
  */

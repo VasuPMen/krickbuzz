@@ -6,6 +6,7 @@ import { createLogger } from './config/logger.js';
 import { createPrismaClient } from './config/prisma.js';
 import { createRedisClient } from './config/redis.js';
 import { createApp } from './app.js';
+import { assertStartupDatabase } from './config/databaseGuard.js';
 
 // Local development reads the root .env. In production, platform variables are used instead.
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -17,6 +18,14 @@ async function main() {
     config = loadEnv();
   } catch (error) {
     // Plain stderr: the logger depends on configuration that failed to load.
+    console.error(error.message);
+    process.exit(1);
+  }
+
+  // Outside production, refuse to start against a known production database, before any connection is opened.
+  try {
+    assertStartupDatabase(config);
+  } catch (error) {
     console.error(error.message);
     process.exit(1);
   }
