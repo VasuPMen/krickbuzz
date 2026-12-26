@@ -12,6 +12,8 @@ import styles from '../../components/public/public.module.css';
 
 const MatchAi = lazy(() => import('../../components/ai/ai.jsx').then((m) => ({ default: m.MatchAi })));
 
+const MatchCharts = lazy(() => import('./AnalyticsPages.jsx').then((m) => ({ default: m.MatchCharts })));
+
 /** The official state is loaded first; live updates start only after that. */
 export default function MatchPage() {
   const { matchId } = useParams();
@@ -42,13 +44,14 @@ function Match({ match }) {
       </p>
       {innings ? (
         <section className={scoring.panel}>
-          {match.innings.length > 1 && <Choice label="Innings" value={innings.inningsId} onChange={setShown} options={match.innings.map((i) => [i.inningsId, match.teams.find((t) => t.id === i.battingTeamId).name])} />}
-          <Choice label="Details" value={tab} onChange={setTab} options={[['commentary', 'Commentary'], ['card', 'Scorecard'], ['overs', 'Overs'], ['ai', 'Match AI']]} />
+          {match.innings.length > 1 && tab !== 'charts' && tab !== 'ai' && <Choice label="Innings" value={innings.inningsId} onChange={setShown} options={match.innings.map((i) => [i.inningsId, match.teams.find((t) => t.id === i.battingTeamId).name])} />}
+          <Choice label="Details" value={tab} onChange={setTab} options={[['commentary', 'Commentary'], ['card', 'Scorecard'], ['overs', 'Overs'], ['charts', 'Charts'], ['ai', 'Match AI']]} />
           {tab === 'commentary' && (innings.commentary.length === 0 ? <p>The first ball has not been bowled yet.</p> : (
             <ol className={styles.commentary}>{innings.commentary.map((c) => <li key={c.id}><span className={styles.meta}>{c.over ?? '–'}</span><span className={styles.ball}>{c.label}</span><span>{c.text}</span></li>)}</ol>
           ))}
           {tab === 'card' && <Scorecard innings={innings} />}
           {tab === 'overs' && <Overs innings={innings} />}
+          {tab === 'charts' && <Suspense fallback={<p role="status">Loading...</p>}><MatchCharts matchId={matchId} version={match.version} /></Suspense>}
           {tab === 'ai' && <Suspense fallback={<p role="status">Loading...</p>}><MatchAi matchId={matchId} version={match.version} /></Suspense>}
         </section>
       ) : <p className={styles.empty}>{publicStatus(match.status) === 'Upcoming' ? 'The scorecard and commentary will appear here when play starts.' : 'No play took place.'}</p>}

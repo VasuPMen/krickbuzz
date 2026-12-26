@@ -1,13 +1,12 @@
 import { AppError } from '../utils/AppError.js';
 import { withReadRetry } from '../repositories/connectionRetry.js';
-import { MATCH_CARD, PLAYER, TEAM, TOURNAMENT, pointsTable } from './public.service.js';
+import { FINISHED_STATUS, MATCH_CARD, PLAYER, TEAM, TOURNAMENT, pointsTable } from './public.service.js';
 
 const PERSON = { select: { id: true, displayName: true } };
 const MATCH_ROW = { ...MATCH_CARD, createdBy: PERSON, assignments: { where: { active: true }, select: { operator: { select: { id: true, displayName: true, status: true } } } } };
 const matchRow = ({ assignments, ...match }) => ({ ...match, operator: assignments[0]?.operator ?? null });
 const TOURNAMENT_ROW = { ...TOURNAMENT, createdBy: PERSON, _count: { select: { teams: true, matches: true } } };
 const contains = (search) => ({ contains: search, mode: 'insensitive' });
-const FINISHED = ['COMPLETED', 'NO_RESULT'];
 
 /** What each role may do, as the server enforces it. The four roles are fixed, so this is shown and never edited. */
 export const ROLE_RULES = Object.freeze({
@@ -67,9 +66,9 @@ export function createDashboardViews({ prisma }) {
         },
       });
       if (!row) throw notFound('Tournament');
-      const finished = row.matches.filter((m) => FINISHED.includes(m.status));
+      const finished = row.matches.filter((m) => FINISHED_STATUS.includes(m.status));
       const leaders = async (model, field) => {
-        const top = await prisma[model].groupBy({ by: ['playerId'], where: { innings: { match: { tournamentId: id, status: { in: FINISHED } } } }, _sum: { [field]: true }, orderBy: [{ _sum: { [field]: 'desc' } }, { playerId: 'asc' }], take: 10 });
+        const top = await prisma[model].groupBy({ by: ['playerId'], where: { innings: { match: { tournamentId: id, status: { in: FINISHED_STATUS } } } }, _sum: { [field]: true }, orderBy: [{ _sum: { [field]: 'desc' } }, { playerId: 'asc' }], take: 10 });
         const people = await db.player.findMany({ where: { id: { in: top.map((t) => t.playerId) } }, select: PLAYER });
         return top.filter((t) => t._sum[field] > 0).map((t) => ({ ...people.find((p) => p.id === t.playerId), [field]: t._sum[field] }));
       };

@@ -8,7 +8,7 @@ import { formatDates, formatTime, roleText } from '../../components/public/share
 import { MatchInsights } from '../../components/ai/ai.jsx';
 import styles from '../../components/dashboard/dashboard.module.css';
 
-const Bars = lazy(() => import('../../components/dashboard/Bars.jsx'));
+const Bars = lazy(() => import('../../components/charts/charts.jsx').then((m) => ({ default: m.Bars })));
 const PLAYER_ROLES = ['BATTER', 'BOWLER', 'ALL_ROUNDER', 'WICKET_KEEPER'].map((r) => [r, roleText(r)]);
 const pairs = (data) => (data?.items ?? []).map((x) => [x.id, x.name]);
 const useOptions = (name) => pairs(useApi(`/admin-views/${name}?pageSize=100`).data);

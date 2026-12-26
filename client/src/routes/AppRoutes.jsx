@@ -21,6 +21,7 @@ const shared = () => import('../components/dashboard/shared.jsx');
 const superAdmin = () => import('../pages/superAdmin/pages.jsx');
 const admin = () => import('../pages/admin/pages.jsx');
 const user = () => import('../pages/user/pages.jsx');
+const analytics = () => import('../pages/public/AnalyticsPages.jsx');
 const aiPages = () => import('../components/ai/ai.jsx');
 const scoring = () => import('../pages/scoring/pages.jsx');
 const workspace = (role, path, layout, children) => ({
@@ -44,6 +45,8 @@ export const router = createBrowserRouter([
       { path: '/teams/:teamId', element: <TeamPage /> },
       { path: '/players', element: <PlayersPage /> },
       { path: '/players/:playerId', element: <PlayerPage /> },
+      { path: '/statistics', ...page(analytics, 'StatisticsPage') },
+      { path: '/compare-teams', ...page(analytics, 'CompareTeamsPage') },
       { path: '/ask-ai', ...page(aiPages, 'AskAi') },
       { path: '/login', element: <LoginPage /> },
       { path: '/register', element: <RegisterPage /> },

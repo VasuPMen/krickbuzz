@@ -6,7 +6,7 @@ import { ConfirmButton } from '../../components/scoring/fields.jsx';
 import { formatDates, formatTime } from '../../components/public/shared.jsx';
 import styles from '../../components/dashboard/dashboard.module.css';
 
-const Bars = lazy(() => import('../../components/dashboard/Bars.jsx'));
+const Bars = lazy(() => import('../../components/charts/charts.jsx').then((m) => ({ default: m.Bars })));
 const ROLES = { SUPER_ADMIN: 'Super Admin', ADMIN: 'Admin', SCORING_OPERATOR: 'Scoring Operator', USER: 'User' };
 
 export function Overview() {

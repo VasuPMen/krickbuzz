@@ -1,8 +1,12 @@
+import { lazy, Suspense } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { usePointsTable, usePublicItem } from '../../hooks/usePublic.js';
 import { LinkList, Loaded, MatchGroups, formatDates, roleText } from '../../components/public/shared.jsx';
 import styles from '../../components/public/public.module.css';
 
+const TeamAnalytics = lazy(() => import('./AnalyticsPages.jsx').then((m) => ({ default: m.TeamAnalytics })));
+const PlayerForm = lazy(() => import('./AnalyticsPages.jsx').then((m) => ({ default: m.PlayerForm })));
+const waiting = <p role="status">Loading...</p>;
 const show = (value) => value ?? '–';
 
 export function TournamentPage() {
@@ -14,7 +18,7 @@ export function TournamentPage() {
           <h1>{t.name}</h1>
           <p className={styles.meta}>{t.format} · {formatDates(t.startDate, t.endDate)}</p>
           {t.description && <p>{t.description}</p>}
-          <p><Link to={`/points-table/${t.id}`}>Points table</Link></p>
+          <p><Link to={`/points-table/${t.id}`}>Points table</Link> · <Link to={`/statistics?tournamentId=${t.id}&format=${t.format}`}>Leaderboards</Link></p>
           <MatchGroups matches={t.matches} />
           <section><h2>Teams</h2><LinkList items={t.teams} to="/teams" empty="No teams have joined yet." describe={(team) => team.countryCode} /></section>
         </>
@@ -61,6 +65,7 @@ export function TeamPage() {
         <>
           <h1>{t.name}</h1>
           <dl className={styles.figures}>{[['Played', t.record.played], ['Won', t.record.won], ['Lost', t.record.lost], ['Tied', t.record.tied]].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+          <Suspense fallback={waiting}><TeamAnalytics teamId={teamId} /></Suspense>
           <MatchGroups matches={t.matches} />
           <section><h2>Players</h2><LinkList items={t.players} to="/players" empty="No players yet." describe={(p) => roleText(p.role)} /></section>
         </>
@@ -70,7 +75,7 @@ export function TeamPage() {
 }
 
 const BATTING = [['Inns', 'innings'], ['Runs', 'runs'], ['HS', 'highest'], ['Avg', 'average'], ['SR', 'strikeRate'], ['NO', 'notOuts'], ['4s', 'fours'], ['6s', 'sixes']];
-const BOWLING = [['Inns', 'innings'], ['Overs', 'overs'], ['Runs', 'runs'], ['Wkts', 'wickets'], ['Best', 'best'], ['Avg', 'average'], ['Econ', 'economy'], ['Mdns', 'maidens']];
+const BOWLING = [['Inns', 'innings'], ['Overs', 'overs'], ['Runs', 'runs'], ['Wkts', 'wickets'], ['Best', 'best'], ['Avg', 'average'], ['Econ', 'economy'], ['SR', 'strikeRate'], ['Mdns', 'maidens']];
 function Figures({ title, columns, rows, part }) {
   return (
     <div className={styles.scroll}>
@@ -97,6 +102,7 @@ export function PlayerPage() {
             <>
               <Figures title="Batting" columns={BATTING} rows={p.statistics} part="batting" />
               <Figures title="Bowling" columns={BOWLING} rows={p.statistics} part="bowling" />
+              <Suspense fallback={waiting}><PlayerForm playerId={playerId} formats={p.statistics.map((s) => s.format)} /></Suspense>
               <p className={styles.meta}>From finished matches on Krikbuzz Live.</p>
             </>
           )}

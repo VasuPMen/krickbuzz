@@ -14,4 +14,8 @@ export const usePublicList = (resource, params) => useQuery({
 export const usePublicItem = (resource, id) => useQuery({
   queryKey: ['public', resource, id], queryFn: ({ signal }) => publicService.one(resource, id, signal), staleTime: resource === 'matches' ? 0 : 30_000, retry,
 });
+/** Analytics for one path, such as teams/:id/analytics. `version` reloads it when a live score changes. */
+export const useAnalytics = (path, params = {}, { enabled = true, version = 0 } = {}) => useQuery({
+  queryKey: ['public', 'analytics', path, params, version], queryFn: ({ signal }) => publicService.path(path, params, signal), enabled, retry, placeholderData: (previous) => previous,
+});
 export const usePointsTable = (id) => useQuery({ queryKey: ['public', 'points-table', id], queryFn: ({ signal }) => publicService.pointsTable(id, signal), retry });

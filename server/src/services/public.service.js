@@ -8,7 +8,8 @@ const GROUPS = {
   completed: ['COMPLETED', 'NO_RESULT', 'ABANDONED', 'CANCELLED'],
 };
 /** Statistics count finished matches only, so a score that may still be corrected never changes a record. */
-const FINISHED = { match: { status: { in: ['COMPLETED', 'NO_RESULT'] } } };
+export const FINISHED_STATUS = ['COMPLETED', 'NO_RESULT'];
+const FINISHED = { match: { status: { in: FINISHED_STATUS } } };
 export const TEAM = { id: true, name: true, countryCode: true, logoUrl: true };
 export const PLAYER = { id: true, fullName: true, role: true, photoUrl: true, team: { select: TEAM } };
 export const TOURNAMENT = { id: true, name: true, format: true, status: true, description: true, startDate: true, endDate: true };
@@ -23,8 +24,8 @@ const groupOf = (status) => Object.keys(GROUPS).find((group) => GROUPS[group].in
 export const matchCard = (match) => ({ ...match, group: groupOf(match.status) });
 
 const round = (value, places) => Math.round(value * 10 ** places) / 10 ** places;
-const ratio = (value, count, unit = 1) => (count === 0 ? null : round((value * unit) / count, 2));
-const sum = (rows, field) => rows.reduce((total, row) => total + row[field], 0);
+export const ratio = (value, count, unit = 1) => (count === 0 ? null : round((value * unit) / count, 2));
+export const sum = (rows, field) => rows.reduce((total, row) => total + row[field], 0);
 
 /**
  * Points and net run rate for each team, from finished matches. A win is worth two points; a tie, no result or abandoned
@@ -65,7 +66,7 @@ export function playerFigures(batting, bowling) {
   const [runs, balls, conceded, bowled, wickets] = [sum(batting, 'runs'), sum(batting, 'balls'), sum(bowling, 'runsConceded'), sum(bowling, 'legalBalls'), sum(bowling, 'wickets')];
   return {
     batting: { innings: batting.length, runs, balls, fours: sum(batting, 'fours'), sixes: sum(batting, 'sixes'), notOuts: batting.length - outs, highest: best ? `${best.runs}${best.isOut ? '' : '*'}` : null, average: ratio(runs, outs), strikeRate: ratio(runs, balls, 100) },
-    bowling: { innings: bowling.length, overs: oversText(bowled), runs: conceded, wickets, maidens: sum(bowling, 'maidens'), best: spell ? `${spell.wickets}/${spell.runsConceded}` : null, average: ratio(conceded, wickets), economy: ratio(conceded, bowled, BALLS_PER_OVER) },
+    bowling: { innings: bowling.length, overs: oversText(bowled), runs: conceded, wickets, maidens: sum(bowling, 'maidens'), best: spell ? `${spell.wickets}/${spell.runsConceded}` : null, average: ratio(conceded, wickets), economy: ratio(conceded, bowled, BALLS_PER_OVER), strikeRate: ratio(bowled, wickets) },
   };
 }
 

@@ -159,7 +159,7 @@ describeDb('Phase 9 public API against PostgreSQL', () => {
     expect(player.statistics).toEqual([{
       format: 'T20I', matches: 2,
       batting: { innings: 2, runs: 9, balls: 3, fours: 2, sixes: 0, notOuts: 2, highest: '5*', average: null, strikeRate: 300 },
-      bowling: { innings: 1, overs: '1.0', runs: 4, wickets: 5, maidens: 0, best: '5/4', average: 0.8, economy: 4 },
+      bowling: { innings: 1, overs: '1.0', runs: 4, wickets: 5, maidens: 0, best: '5/4', average: 0.8, economy: 4, strikeRate: 1.2 },
     }]);
     // Charlie 1 has only bowled in a match that is still live, so nothing is counted from it.
     expect((await get(`/players/CCC01-${tag}`)).statistics).toMatchObject([{ matches: 1, bowling: { innings: 1, runs: 4 } }]);
