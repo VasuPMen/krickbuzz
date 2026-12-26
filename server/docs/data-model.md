@@ -1,6 +1,6 @@
 # Krikbuzz Live - data model (Phase 2)
 
-Source of truth: `server/prisma/schema.prisma`. Migration: `server/prisma/migrations/20261225080000_phase2_domain/`.
+Source of truth: `server/prisma/schema.prisma`. Migrations: `server/prisma/migrations/`. Scoring rules: [scoring.md](scoring.md).
 
 ## Ownership boundaries
 
@@ -42,13 +42,16 @@ Enforced in the migration SQL (hand-written CHECKs, partial indexes and triggers
 - `favorite_single_target`, plus partial unique indexes for one favorite per user per target. Plain UNIQUE constraints do not stop duplicate rows with NULL columns.
 - `match_assignment_one_active`: partial unique index allowing one active assignment per match.
 - `team_country_code_format`: three uppercase letters.
-- Append-only triggers on `Delivery`, `MatchEvent` and `AuditLog` that reject UPDATE and DELETE.
+- Append-only triggers on `Delivery`, `ScoringCorrection`, `MatchEvent` and `AuditLog` that reject UPDATE and DELETE.
+- `delivery_non_ball`, `delivery_penalty_non_ball`: an event between balls carries no ball data, and penalty runs are always such an event.
+- `delivery_no_ball_runs_type`: extra runs off a no-ball say whether they were byes or leg byes.
+- `delivery_correction_type` and a unique `correctsDeliveryId`: a correction says what it does, and a row is corrected at most once.
 
-Enforced in the service layer (the first two rules and operator assignment since Phase 5; the scoring rules come with Phases 6 and 7):
+Enforced in the service layer (scoring rules since Phase 6):
 - A playing XI has exactly 11 players from the team's squad, before a match can become READY.
 - Toss winner and batting team are participants of the match.
 - Operator is assigned to the match before scoring.
-- Target is set only when the second innings starts.
+- Target is set when the second innings starts. Penalty runs and first-innings corrections can move it.
 - Idempotency-key replay returns the original result.
 
 ## Deletion and archival

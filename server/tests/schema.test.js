@@ -66,6 +66,10 @@ describe('integrity rules in migration SQL', () => {
     'delivery_dismissal_consistency',
     'favorite_single_target',
     'team_country_code_format',
+    'delivery_correction_type',
+    'delivery_non_ball',
+    'delivery_penalty_non_ball',
+    'delivery_no_ball_runs_type',
   ];
 
   it.each(requiredConstraints)('defines %s', (name) => {
@@ -78,6 +82,7 @@ describe('integrity rules in migration SQL', () => {
 
   it('makes official scoring, match events and audit records append-only', () => {
     expect(sql).toMatch(/BEFORE UPDATE OR DELETE ON "Delivery"/);
+    expect(sql).toMatch(/BEFORE UPDATE OR DELETE ON "ScoringCorrection"/);
     expect(sql).toMatch(/BEFORE UPDATE OR DELETE ON "MatchEvent"/);
     expect(sql).toMatch(/BEFORE UPDATE OR DELETE ON "AuditLog"/);
   });

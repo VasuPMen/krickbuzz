@@ -94,7 +94,34 @@ enum DismissalType {
   RUN_OUT
   STUMPED
   HIT_WICKET
+  // Reserved. The scoring engine refuses it: every dismissal must be named.
   OTHER
+  HIT_BALL_TWICE
+  OBSTRUCTING_FIELD
+  TIMED_OUT
+  RETIRED_OUT
+  // Left the field unable to continue. Not a wicket; the batter may return.
+  RETIRED_NOT_OUT
+}
+
+enum DeliveryKind {
+  // A ball was bowled, legal or not.
+  BALL
+  // Something scored between balls: penalty runs, a retirement, timed out, or a run out before delivery.
+  NON_BALL
+}
+
+enum CorrectionType {
+  REPLACEMENT
+  REVERSAL
+}
+
+enum InningsEndReason {
+  ALL_OUT
+  OVERS_COMPLETE
+  TARGET_REACHED
+  NO_BATTER_AVAILABLE
+  MATCH_ENDED
 }
 
 enum FavoriteTarget {
@@ -449,20 +476,21 @@ model MatchStatusHistory {
 // ---------------------------------------------------------------------------
 
 model Innings {
-  id            String        @id @default(uuid())
+  id            String            @id @default(uuid())
   matchId       String
   number        Int
   battingTeamId String
   bowlingTeamId String
-  status        InningsStatus @default(NOT_STARTED)
+  status        InningsStatus     @default(NOT_STARTED)
   // Set for the second innings: runs needed to win (first-innings total + 1).
   target        Int?
   // Optimistic concurrency per innings; checked on every delivery submission.
-  version       Int           @default(0)
+  version       Int               @default(0)
   // Sequence of the last committed delivery in this innings (0 when none).
-  lastSequence  Int           @default(0)
+  lastSequence  Int               @default(0)
   startedAt     DateTime?
   completedAt   DateTime?
+  endReason     InningsEndReason?
 
   match       Match @relation(fields: [matchId], references: [id], onDelete: Restrict)
   battingTeam Team  @relation("InningsBattingTeam", fields: [battingTeamId], references: [id], onDelete: Restrict)
@@ -479,30 +507,43 @@ model Innings {
   @@unique([matchId, number])
 }
 
-// One row per committed ball, legal or not. Never updated; corrections add a reversal row.
+// One row per scoring event: a ball, or something scored between balls. Never updated; corrections add rows.
 model Delivery {
-  id                 String         @id @default(uuid())
+  id                 String          @id @default(uuid())
   inningsId          String
   // Strictly increasing per innings, starting at 1. The gap-free sequence is the replay key.
   sequence           Int
+  kind               DeliveryKind    @default(BALL)
   overNumber         Int
   ballInOver         Int
   batterId           String
   nonStrikerId       String
   bowlerId           String
-  batterRuns         Int            @default(0)
-  extraType          ExtraType      @default(NONE)
-  extraRuns          Int            @default(0)
+  batterRuns         Int             @default(0)
+  extraType          ExtraType       @default(NONE)
+  extraRuns          Int             @default(0)
+  // On a no-ball worth more than one extra: whether the runs beyond the first were byes or leg byes.
+  noBallRunsType     ExtraType?
+  // The ball reached the boundary. Tells a boundary four from four runs that were run.
+  isBoundary         Boolean         @default(false)
+  // How many times the batters crossed. Decides who is on strike, and which end a run out leaves empty.
+  crossings          Int             @default(0)
+  // This bowler took over an unfinished over from an injured or suspended bowler.
+  bowlerReplaced     Boolean         @default(false)
+  // Penalty runs only: awarded to the bowling side instead of the batting side.
+  penaltyToBowling   Boolean         @default(false)
   isLegal            Boolean
   dismissalType      DismissalType?
   dismissedPlayerId  String?
   fielderId          String?
   // Client-supplied key; a repeated key returns the original result instead of scoring twice.
-  idempotencyKey     String         @unique
-  // Set on a correction row: the original delivery this row reverses or replaces.
-  correctsDeliveryId String?
+  idempotencyKey     String          @unique
+  // Set on a correction row: the row it reverses or replaces. A row is corrected at most once; a later
+  // correction targets the newest row in the chain.
+  correctsDeliveryId String?         @unique
+  correctionType     CorrectionType?
   scoredById         String
-  createdAt          DateTime       @default(now())
+  createdAt          DateTime        @default(now())
 
   innings      Innings            @relation(fields: [inningsId], references: [id], onDelete: Restrict)
   batter       Player             @relation("DeliveryBatter", fields: [batterId], references: [id], onDelete: Restrict)
@@ -510,7 +551,7 @@ model Delivery {
   bowler       Player             @relation("DeliveryBowler", fields: [bowlerId], references: [id], onDelete: Restrict)
   scoredBy     User               @relation("DeliveryScoredBy", fields: [scoredById], references: [id], onDelete: Restrict)
   corrects     Delivery?          @relation("DeliveryCorrection", fields: [correctsDeliveryId], references: [id], onDelete: Restrict)
-  correctedBy  Delivery[]         @relation("DeliveryCorrection")
+  correctedBy  Delivery?          @relation("DeliveryCorrection")
   correction   ScoringCorrection?
   commentary   Commentary?
   fallOfWicket FallOfWicket?
@@ -539,6 +580,8 @@ model BatterInningsStats {
   balls         Int     @default(0)
   fours         Int     @default(0)
   sixes         Int     @default(0)
+  // Order of arrival at the crease, starting at 1.
+  battingOrder  Int     @default(0)
   isOut         Boolean @default(false)
   dismissalText String?
 
@@ -583,6 +626,8 @@ model FallOfWicket {
 model Partnership {
   id           String @id @default(uuid())
   inningsId    String
+  // Order within the innings. Two partnerships share a wicket number when a batter retires not out.
+  ordinal      Int
   wicketNumber Int
   batter1Id    String
   batter2Id    String
@@ -593,7 +638,7 @@ model Partnership {
   batter1 Player  @relation("PartnershipBatter1", fields: [batter1Id], references: [id], onDelete: Restrict)
   batter2 Player  @relation("PartnershipBatter2", fields: [batter2Id], references: [id], onDelete: Restrict)
 
-  @@unique([inningsId, wicketNumber])
+  @@unique([inningsId, ordinal])
 }
 
 // Derived innings summary, rebuilt deterministically from deliveries.
@@ -603,6 +648,12 @@ model Scorecard {
   wickets    Int      @default(0)
   legalBalls Int      @default(0)
   extras     Int      @default(0)
+  // The parts of extras. They always add up to it.
+  byes       Int      @default(0)
+  legByes    Int      @default(0)
+  wides      Int      @default(0)
+  noBalls    Int      @default(0)
+  penalties  Int      @default(0)
   updatedAt  DateTime @updatedAt
 
   innings Innings @relation(fields: [inningsId], references: [id], onDelete: Restrict)
