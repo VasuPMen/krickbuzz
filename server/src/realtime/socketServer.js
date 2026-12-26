@@ -5,17 +5,19 @@ import { canWatchMatch } from '../security/policies.js';
 export const LIVE_PATH = '/api/live';
 /** Close code for "sign in again": the client refreshes its session and reconnects. */
 export const CLOSE_UNAUTHENTICATED = 4401;
-const LIMITS = { subscriptions: 20, messages: 40, windowMs: 10_000, bufferedBytes: 1_000_000 };
+const LIMITS = { guests: 5000, subscriptions: 20, messages: 40, windowMs: 10_000, bufferedBytes: 1_000_000 };
 
 const id = z.string().min(1).max(64);
 const messageSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('auth'), token: z.string().min(1).max(3000) }),
+  z.strictObject({ type: z.literal('guest') }),
   z.strictObject({ type: z.literal('subscribe'), matchId: id, lastSequence: z.number().int().min(0).nullish() }),
   z.strictObject({ type: z.literal('unsubscribe'), matchId: id }),
 ]);
 
 /**
- * Native WebSocket endpoint. The access token comes in the first message, never in the URL, where it would end up in logs.
+ * Native WebSocket endpoint. Visitors watch as guests: the public site shows every match to everyone, so a guest needs no
+ * account and holds no role. Signed-in connections keep their role's limits. The access token comes in the first message, never in the URL, where it would end up in logs.
  * The account and session are checked against the database at sign-in and again on every heartbeat, so a suspended or
  * signed-out user is disconnected. Viewers can only read: nothing sent here can change a score.
  */
@@ -45,7 +47,7 @@ export function createSocketServer({ server, auth, prisma, hub, allowedOrigin, l
   }
 
   function accept(ws) {
-    const connection = { ws, user: null, alive: true, matches: new Set(), recent: [], queue: Promise.resolve() };
+    const connection = { ws, user: null, guest: false, alive: true, matches: new Set(), recent: [], queue: Promise.resolve() };
     connections.add(connection);
     connection.send = (message) => {
       if (ws.readyState !== ws.OPEN) return;
@@ -54,7 +56,7 @@ export function createSocketServer({ server, auth, prisma, hub, allowedOrigin, l
       ws.send(JSON.stringify(message));
     };
     connection.isOpen = () => ws.readyState === ws.OPEN;
-    const signInTimer = setTimeout(() => { if (!connection.user) ws.close(CLOSE_UNAUTHENTICATED, 'sign in first'); }, authTimeoutMs);
+    const signInTimer = setTimeout(() => { if (!connection.user && !connection.guest) ws.close(CLOSE_UNAUTHENTICATED, 'sign in first'); }, authTimeoutMs);
 
     ws.on('pong', () => { connection.alive = true; });
     ws.on('error', (error) => logger?.info({ scope: 'live', code: error.code }, 'live connection error'));
@@ -91,13 +93,20 @@ export function createSocketServer({ server, auth, prisma, hub, allowedOrigin, l
     const { matchId } = message ?? {};
     const fail = (code, text) => connection.send({ type: 'error', code, message: text, ...(matchId ? { matchId } : {}) });
     if (!message) return fail('INVALID_MESSAGE', 'The message was not understood');
+    if (message.type === 'guest') {
+      if (connection.user) return fail('INVALID_MESSAGE', 'This connection is already signed in');
+      if ([...connections].filter((c) => c.guest).length >= LIMITS.guests) return connection.ws.close(1013, 'try again later');
+      connection.guest = true;
+      return connection.send({ type: 'authenticated' });
+    }
     if (message.type === 'auth') {
+      if (connection.guest) return fail('INVALID_MESSAGE', 'Open a new connection to sign in');
       const user = await resolveUser(message.token);
       if (!user || (connection.user && connection.user.id !== user.id)) return connection.ws.close(CLOSE_UNAUTHENTICATED, 'sign in again');
       connection.user = user;
       return connection.send({ type: 'authenticated' });
     }
-    if (!connection.user) return connection.ws.close(CLOSE_UNAUTHENTICATED, 'sign in first');
+    if (!connection.user && !connection.guest) return connection.ws.close(CLOSE_UNAUTHENTICATED, 'sign in first');
     if (message.type === 'unsubscribe') {
       connection.matches.delete(matchId);
       await hub.unsubscribe(connection, matchId);
@@ -108,7 +117,7 @@ export function createSocketServer({ server, auth, prisma, hub, allowedOrigin, l
       where: { id: matchId }, select: { createdById: true, assignments: { where: { active: true }, select: { operatorId: true } } },
     });
     // The same answer for a missing match and a forbidden one.
-    if (!match || !canWatchMatch(connection.user, { createdById: match.createdById, operatorId: match.assignments[0]?.operatorId })) {
+    if (!match || !(connection.guest || canWatchMatch(connection.user, { createdById: match.createdById, operatorId: match.assignments[0]?.operatorId }))) {
       return fail('FORBIDDEN', 'You cannot watch this match');
     }
     connection.matches.add(matchId);

@@ -33,14 +33,22 @@ a {
 
 .app-header {
   display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
   align-items: center;
   justify-content: space-between;
   padding: 1rem 1.5rem;
   background: var(--color-surface);
 }
 
+.app-header nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1rem;
+}
+
 .app-header nav a {
-  margin-left: 1rem;
+  padding: 0.3rem 0;
 }
 
 .brand {

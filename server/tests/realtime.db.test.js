@@ -305,6 +305,16 @@ describeDb('Phase 8 live updates against PostgreSQL', () => {
     await operator.reached(a.id, 2);
     expect(operator.events(b.id)).toEqual([]);
 
+    // A visitor may watch, but gains nothing else.
+    const guest = await connect(api, null);
+    guest.send({ type: 'guest' });
+    expect(await guest.watch(a.id)).toMatchObject({ type: 'subscribed', sequence: 2 });
+    guest.send({ type: 'auth', token: a.operator.token });
+    await guest.until(() => guest.got.at(-1).code === 'INVALID_MESSAGE');
+    await api.realtime.sockets.heartbeat();
+    await a.score();
+    await guest.reached(a.id, 3);
+
     const anonymous = await connect(api, null);
     anonymous.send({ type: 'subscribe', matchId: a.id });
     const silent = await connect(api, null);

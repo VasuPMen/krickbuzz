@@ -4,6 +4,7 @@ import { createAuthRouter } from './auth.routes.js';
 import { createSuperAdminRouter } from './superAdmin.routes.js';
 import { createAdminOpsRouter } from './adminOps.routes.js';
 import { createScoringRouter } from './scoring.routes.js';
+import { createPublicRouter } from './public.routes.js';
 
 /**
  * Registers all API routes under /api.
@@ -18,6 +19,7 @@ export function createApiRouter({ healthService, auth, config, prisma, logger, o
   // Readiness: database and Redis are reachable. 503 when either is down.
   router.get('/health', health.ready);
 
+  router.use('/public', createPublicRouter({ prisma }));
   router.use('/auth', createAuthRouter({ auth, config }));
   router.use('/super-admin', createSuperAdminRouter({ auth, prisma, healthService }));
   router.use('/admin', createAdminOpsRouter({ auth, prisma, logger }));

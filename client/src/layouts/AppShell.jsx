@@ -12,6 +12,10 @@ export default function AppShell() {
         <Link to="/" className="brand">Krikbuzz Live</Link>
         <nav aria-label="Primary">
           <Link to="/">Home</Link>
+          <Link to="/matches">Matches</Link>
+          <Link to="/tournaments">Tournaments</Link>
+          <Link to="/teams">Teams</Link>
+          <Link to="/players">Players</Link>
           {role === 'SCORING_OPERATOR' && <Link to="/scoring">Scoring</Link>}
           {status === 'authenticated' ? (
             <Link to="/account">Account</Link>

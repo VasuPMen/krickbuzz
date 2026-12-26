@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useAssignedMatches } from '../../hooks/useScoring.js';
-import { statusText } from '../../components/scoring/ScoreHeader.jsx';
+import { operatorStatus } from '../../components/scoring/ScoreHeader.jsx';
 import styles from '../../components/scoring/scoring.module.css';
 
 const GROUPS = [
@@ -27,7 +27,7 @@ export default function AssignedMatchesPage() {
                 <li key={m.id}>
                   <Link to={`/scoring/matches/${m.id}`}><strong>{m.teamA.name} v {m.teamB.name}</strong></Link>
                   <span>{m.format} · {m.tournament.name} · {m.venue.name} · {time.format(new Date(m.scheduledStart))}</span>
-                  <span>{m.resultSummary ?? (m.innings.map((i) => `${(i.battingTeamId === m.teamA.id ? m.teamA : m.teamB).name} ${i.scorecard?.totalRuns ?? 0}/${i.scorecard?.wickets ?? 0}`).join(', ') || statusText(m.status))}</span>
+                  <span>{m.resultSummary ?? (m.innings.map((i) => `${(i.battingTeamId === m.teamA.id ? m.teamA : m.teamB).name} ${i.scorecard?.totalRuns ?? 0}/${i.scorecard?.wickets ?? 0}`).join(', ') || operatorStatus(m.status))}</span>
                 </li>
               ))}
             </ul>

@@ -4,11 +4,11 @@ const STATUS = {
   SCHEDULED: 'Not ready yet', READY: 'Ready to start', LIVE: 'Live', INNINGS_BREAK: 'Innings break', COMPLETED: 'Completed',
   ABANDONED: 'Abandoned', NO_RESULT: 'No result', CANCELLED: 'Cancelled',
 };
-export const statusText = (status) => STATUS[status] ?? status;
+export const operatorStatus = (status) => STATUS[status] ?? status;
 const rate = (value) => (value === null ? '–' : value.toFixed(2));
 
 /** Match information and the official score, exactly as the server calculated it. */
-export default function ScoreHeader({ match, names }) {
+export default function ScoreHeader({ match, names, statusText = operatorStatus }) {
   const teamName = (id) => match.teams.find((t) => t.id === id).name;
   const current = match.innings.at(-1);
   const batter = (id) => {

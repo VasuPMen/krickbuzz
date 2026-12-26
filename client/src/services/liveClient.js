@@ -6,9 +6,9 @@ const CLOSE_UNAUTHENTICATED = 4401;
  * sequence it processed. Events are applied strictly in order: a duplicate is ignored, and after a gap it asks the server to
  * replay from the last good one. Scores are only passed on, never worked out here.
  *
- * getToken returns the current access token; refresh gets a new one, or null when the user has to sign in.
+ * A guest connection needs no account and can only watch. Otherwise getToken returns the current access token; refresh gets a new one, or null when the user has to sign in.
  */
-export function createLiveClient({ url, getToken, refresh, WebSocketClass = globalThis.WebSocket, wait = (fn, ms) => setTimeout(fn, ms), random = Math.random }) {
+export function createLiveClient({ url, guest = false, getToken = () => null, refresh = async () => null, WebSocketClass = globalThis.WebSocket, wait = (fn, ms) => setTimeout(fn, ms), random = Math.random }) {
   const matches = new Map(); // matchId -> { last, listeners }
   let socket = null;
   let ready = false;
@@ -24,7 +24,7 @@ export function createLiveClient({ url, getToken, refresh, WebSocketClass = glob
     if (socket || matches.size === 0) return;
     const current = new WebSocketClass(url);
     socket = current;
-    current.onopen = () => current.send(JSON.stringify({ type: 'auth', token: token ?? 'none' }));
+    current.onopen = () => current.send(JSON.stringify(guest ? { type: 'guest' } : { type: 'auth', token: token ?? 'none' }));
     current.onmessage = ({ data }) => { if (socket === current) receive(JSON.parse(data)); };
     current.onclose = ({ code }) => { if (socket === current) closed(code); };
   }

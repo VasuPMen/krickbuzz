@@ -6,7 +6,7 @@ import { FORMAT_RULES, ScoringError, normalizeEvent } from '../scoring/rules.js'
 import { needsBatter } from '../scoring/engine.js';
 import { describeInnings, effectiveHistory, replayMatch, resultText } from '../scoring/match.js';
 import { deriveTables, eventContent, isLegalBall, sameEvent } from '../scoring/records.js';
-import { DISMISSAL_DETAILS, commentary, eventLabel, historyView, inningsView, nextChoices, publicState } from '../scoring/view.js';
+import { DISMISSAL_DETAILS, commentary, eventLabel, historyView, inningsView, nextChoices, publicCommentary, publicState } from '../scoring/view.js';
 import { saveEvent } from '../realtime/events.js';
 import {
   completeInningsCommandSchema, completeMatchCommandSchema, correctionCommandSchema, deliveryCommandSchema,
@@ -24,6 +24,9 @@ const MATCH_SCOPE = {
 };
 
 const conflict = (code, message, details) => new AppError(409, code, message, details);
+/** How many rebuilt public matches to keep in memory. */
+const PUBLIC_VIEWS = 50;
+const PUBLIC_VIEW_MS = 60_000;
 const isLockTimeout = (error) => error?.code === 'P2010' && error?.meta?.code === '55P03';
 
 /**
@@ -36,6 +39,7 @@ const isLockTimeout = (error) => error?.code === 'P2010' && error?.meta?.code ==
  */
 export function createScoringService({ prisma, audit, now = () => new Date(), newId = () => crypto.randomUUID(), onRetry, onSaved }) {
   const db = withReadRetry(prisma, { onRetry });
+  const publicViews = new Map(); // matchId -> { key, view, at }, oldest first
 
   /** Runs `body` with the match and operator locked, after checking that this operator may score this match. */
   async function scoringTransaction({ actor, matchId, action, requestId }, body) {
@@ -488,6 +492,38 @@ export function createScoringService({ prisma, audit, now = () => new Date(), ne
         dismissals: DISMISSAL_DETAILS,
         result: replayed.result && { ...replayed.result, summary: resultText(replayed.result, replayed.result.winnerTeamId && teamName(match, replayed.result.winnerTeamId)) },
       };
+    },
+
+    /**
+     * What everyone may see of a match: score, scorecards and commentary, with corrections already applied. Many viewers ask
+     * for the same match after every ball, so once play has started the rebuilt view is kept until the score changes, for a
+     * minute at most. Before that, the playing XI and toss can still change without a new version.
+     */
+    async getPublicMatch({ matchId }) {
+      const head = await db.match.findUnique({ where: { id: matchId }, select: { updatedAt: true, version: true } });
+      if (!head) throw new AppError(404, 'MATCH_NOT_FOUND', 'Match not found');
+      const key = `${head.version}:${head.updatedAt.getTime()}`;
+      const kept = publicViews.get(matchId);
+      if (kept?.key === key && Date.now() - kept.at < PUBLIC_VIEW_MS) return kept.view;
+      const match = settled(await db.match.findUnique({ where: { id: matchId }, include: MATCH_SCOPE }));
+      const nameOf = names(match);
+      const replayed = match.innings.length > 0 ? replay(match) : { innings: [] };
+      const view = {
+        matchId, status: match.status, version: match.version, format: match.format, scheduledStart: match.scheduledStart,
+        tournament: match.tournament, venue: match.venue, resultSummary: match.resultSummary,
+        teams: [match.teamA, match.teamB].map((team) => ({
+          ...team, players: match.playingXI.filter((p) => p.teamId === team.id).map((p) => ({ id: p.playerId, name: p.player.fullName })),
+        })),
+        toss: match.toss && { winnerTeamId: match.toss.winnerTeamId, decision: match.toss.decision },
+        innings: replayed.innings.map((entry, i) => {
+          const { deliveries } = match.innings[i];
+          return { ...inningsView(entry, match.innings[i], deliveries, nameOf), commentary: publicCommentary(entry, deliveries, nameOf) };
+        }),
+      };
+      publicViews.delete(matchId);
+      if (match.innings.length > 0) publicViews.set(matchId, { key, view, at: Date.now() });
+      if (publicViews.size > PUBLIC_VIEWS) publicViews.delete(publicViews.keys().next().value);
+      return view;
     },
 
     /** The full history of an innings, including rows that were later corrected. */

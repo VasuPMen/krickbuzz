@@ -125,6 +125,14 @@ export function inningsView(entry, innings, rows, nameOf) {
   };
 }
 
+/** Commentary for the public, newest first in playing order. A corrected ball appears once, as it now stands. */
+export function publicCommentary(entry, rows, nameOf) {
+  return effectiveHistory(rows).map((row) => {
+    const { overNumber, ballInOver } = entry.positions.get(row.id);
+    return { id: row.id, over: row.kind === 'BALL' ? `${overNumber}.${ballInOver}` : null, label: eventLabel(row), text: commentary(row, nameOf) };
+  }).reverse();
+}
+
 /** Every stored row, newest first, with what became of it. Rows that were corrected stay visible. */
 export function historyView(entry, rows, nameOf, reasons) {
   const correctedBy = new Map(rows.filter((r) => r.correctsDeliveryId).map((r) => [r.correctsDeliveryId, r]));

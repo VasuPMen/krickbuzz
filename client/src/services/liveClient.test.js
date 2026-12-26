@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createLiveClient } from './liveClient.js';
 
-function setup({ refresh = async () => 'token-2' } = {}) {
+function setup({ refresh = async () => 'token-2', guest } = {}) {
   const sockets = [];
   const timers = [];
   class FakeSocket {
@@ -11,7 +11,7 @@ function setup({ refresh = async () => 'token-2' } = {}) {
     close() { this.closed = true; }
     say(message) { this.onmessage({ data: JSON.stringify(message) }); }
   }
-  const client = createLiveClient({ url: 'ws://x', getToken: () => 'token-1', refresh, WebSocketClass: FakeSocket, wait: (fn) => { timers.push(fn); return timers.length; }, random: () => 0 });
+  const client = createLiveClient({ url: 'ws://x', guest, getToken: () => 'token-1', refresh, WebSocketClass: FakeSocket, wait: (fn) => { timers.push(fn); return timers.length; }, random: () => 0 });
   const signIn = () => { const s = sockets.at(-1); s.onopen(); s.say({ type: 'authenticated' }); return s; };
   return { client, sockets, timers, signIn };
 }
@@ -44,6 +44,12 @@ test('after a lost connection it signs in again and continues from the last sequ
   await timers.pop()();
   sockets[2].onopen();
   assert.deepEqual(sockets[2].sent, [{ type: 'auth', token: 'token-2' }]);
+});
+
+test('a guest joins without a token', () => {
+  const { client, signIn } = setup({ guest: true });
+  client.watch('m', () => {});
+  assert.deepEqual(signIn().sent, [{ type: 'guest' }, { type: 'subscribe', matchId: 'm', lastSequence: null }]);
 });
 
 test('it stops when the user has to sign in, and closes when nobody watches', async () => {
