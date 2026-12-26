@@ -1,6 +1,7 @@
 import { createBrowserRouter } from 'react-router-dom';
 import AppShell from '../layouts/AppShell.jsx';
 import HomePage from '../pages/HomePage.jsx';
+import ErrorPage from '../pages/ErrorPage.jsx';
 import NotFoundPage from '../pages/NotFoundPage.jsx';
 import LoginPage from '../pages/LoginPage.jsx';
 import RegisterPage from '../pages/RegisterPage.jsx';
@@ -32,6 +33,7 @@ const workspace = (role, path, layout, children) => ({
 export const router = createBrowserRouter([
   {
     element: <SessionBootstrap><AppShell /></SessionBootstrap>,
+    errorElement: <ErrorPage />,
     hydrateFallbackElement: <p role="status" className="session-loading">Loading...</p>,
     children: [
       { path: '/', element: <HomePage /> },

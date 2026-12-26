@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import pinoHttp from 'pino-http';
 import { requestId } from './middleware/requestId.js';
+import { requireStorableText } from './middleware/storableText.js';
 import { createErrorHandler, notFound } from './middleware/errorHandler.js';
 import { createApiRouter } from './routes/index.js';
 import { createHealthService } from './services/health.service.js';
@@ -34,6 +35,7 @@ export function createApp({ config, logger, prisma = null, redis = null, onScore
   app.use(cors({ origin: config.FRONTEND_URL, credentials: true }));
   app.use(cookieParser());
   app.use(express.json({ limit: '100kb' }));
+  app.use(requireStorableText);
 
   const healthService = createHealthService({ prisma, redis, logger });
   const auth = buildAuth({ config, prisma, logger });

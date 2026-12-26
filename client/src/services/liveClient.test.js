@@ -46,6 +46,20 @@ test('after a lost connection it signs in again and continues from the last sequ
   assert.deepEqual(sockets[2].sent, [{ type: 'auth', token: 'token-2' }]);
 });
 
+test('it keeps trying while the server cannot renew the sign-in', async () => {
+  let away = true;
+  const { client, sockets, timers, signIn } = setup({ refresh: async () => { if (away) throw new Error('503'); return 'token-2'; } });
+  client.watch('m', () => {});
+  signIn();
+  sockets[0].onclose({ code: 4401 });
+  await timers.pop()();
+  assert.equal(sockets.length, 1);
+  away = false;
+  await timers.pop()();
+  sockets[1].onopen();
+  assert.deepEqual(sockets[1].sent, [{ type: 'auth', token: 'token-2' }]);
+});
+
 test('a guest joins without a token', () => {
   const { client, signIn } = setup({ guest: true });
   client.watch('m', () => {});

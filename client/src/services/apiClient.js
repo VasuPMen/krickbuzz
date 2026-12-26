@@ -4,7 +4,7 @@ import { useAuthStore } from '../stores/authStore.js';
  * Base URL for the API. Empty in development (Vite proxies /api).
  * Set VITE_API_BASE_URL only for builds where the API is on another origin.
  */
-const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
+const BASE_URL = import.meta.env?.VITE_API_BASE_URL ?? '';
 export { BASE_URL as API_BASE_URL };
 
 /** Pause before retrying a lost refresh race, so the winner's cookie is stored first. */
@@ -45,7 +45,7 @@ async function readError(response) {
   return new ApiError(
     response.status,
     error?.code ?? 'HTTP_ERROR',
-    error?.message ?? `Request failed with status ${response.status}`,
+    error?.message ?? (response.status >= 500 ? 'The service cannot be reached right now. Please try again shortly.' : `Request failed with status ${response.status}`),
     error?.requestId,
     error?.details,
     payload,
@@ -55,7 +55,8 @@ async function readError(response) {
 /**
  * Calls /auth/refresh. A lost race (SESSION_ROTATING) means another request in this browser just
  * rotated the token and stored a new cookie. Retry once after a short pause instead of signing out.
- * Any other failure clears the session.
+ * A refusal clears the session. A temporary failure (the server or database is away, or too many requests) keeps it, so an
+ * operator is not sent to the sign-in page in the middle of an over.
  */
 export async function refreshSession() {
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -70,6 +71,7 @@ export async function refreshSession() {
       await sleep(ROTATION_RETRY_DELAY_MS);
       continue;
     }
+    if (response.status >= 500 || response.status === 429) throw error;
     // Any other failure, or a second lost race, means this browser cannot recover the session.
     useAuthStore.getState().clearSession();
     throw error;
@@ -79,12 +81,18 @@ export async function refreshSession() {
 
 let refreshInFlight = null;
 
-/** One shared refresh per tab: concurrent 401s trigger a single refresh, not several. */
+/**
+ * One shared refresh per tab: concurrent 401s trigger a single refresh, not several. Resolves to null when the user has to
+ * sign in again, and rejects when the server could not answer.
+ */
 export function refreshAccessToken() {
   if (!refreshInFlight) {
     refreshInFlight = refreshSession()
       .then((payload) => payload.accessToken)
-      .catch(() => null)
+      .catch((error) => {
+        if (useAuthStore.getState().status === 'anonymous') return null;
+        throw error;
+      })
       .finally(() => {
         refreshInFlight = null;
       });

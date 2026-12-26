@@ -66,7 +66,7 @@ export function SimpleForm({ fields, submit, onSubmit, busy, initial = {} }) {
   }
   return (
     <form className={styles.form} onSubmit={send}>
-      {fields.map(({ name, label, options, type = 'text', ...rest }) => (
+      {fields.map(({ name, label, options, type = 'text', fixed: _, ...rest }) => (
         <label key={name} className={styles.field}>{label}
           {options
             ? <select value={values[name]} onChange={(e) => setValues((v) => ({ ...v, [name]: e.target.value }))} {...rest}><option value="">Choose</option>{options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>

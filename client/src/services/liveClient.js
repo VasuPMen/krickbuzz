@@ -39,7 +39,13 @@ export function createLiveClient({ url, guest = false, getToken = () => null, re
     failures += 1;
     timer = wait(async () => {
       if (code !== CLOSE_UNAUTHENTICATED) return open();
-      const token = await refresh();
+      let token;
+      try {
+        token = await refresh();
+      } catch {
+        // The server could not answer. Keep trying: only a refusal means the user has to sign in.
+        return socket ? undefined : closed(code);
+      }
       return token ? open(token) : undefined;
     }, delay);
   }
