@@ -5,6 +5,7 @@ import { Async, DataTable, Filter, Outcome, Pages, SearchBox, SimpleForm, Stats,
 import { LiveMonitor, MATCH_STATUS, TOURNAMENT_STATUS, matchColumns } from '../../components/dashboard/shared.jsx';
 import { ConfirmButton } from '../../components/scoring/fields.jsx';
 import { formatDates, formatTime, roleText } from '../../components/public/shared.jsx';
+import { MatchInsights } from '../../components/ai/ai.jsx';
 import styles from '../../components/dashboard/dashboard.module.css';
 
 const Bars = lazy(() => import('../../components/dashboard/Bars.jsx'));
@@ -265,5 +266,22 @@ export function Analytics() {
     </>
   );
 }
-/** AI is Phase 11. This page says so and offers nothing that does not work. */
-export const Insights = () => <><h1>AI insights</h1><p>AI match summaries and insights will appear here. They are not available yet.</p><Link to="/admin/analytics">Open analytics</Link></>;
+/** AI insights about the Admin's own matches that have started. */
+export function Insights() {
+  const [filters, set] = useFilters(['match']);
+  const matches = useApi('/admin-views/matches?pageSize=50');
+  return (
+    <>
+      <h1>AI insights</h1>
+      <p>Written by AI from the official figures. They never change a score.</p>
+      <Async query={matches}>
+        {({ items }) => {
+          const started = items.filter((m) => m.innings.length > 0);
+          if (started.length === 0) return <p className={styles.empty}>Insights are available once a match has started.</p>;
+          const id = filters.match || started[0].id;
+          return <><Filter label="Match" all="Choose" value={id} onChange={(v) => set('match', v)} options={started.map((m) => [m.id, `${m.teamA.name} v ${m.teamB.name}, ${formatTime(m.scheduledStart)}`])} /><MatchInsights key={id} matchId={id} version={0} /></>;
+        }}
+      </Async>
+    </>
+  );
+}

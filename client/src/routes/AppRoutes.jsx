@@ -7,7 +7,7 @@ import RegisterPage from '../pages/RegisterPage.jsx';
 import AccountPage from '../pages/AccountPage.jsx';
 import ForbiddenPage from '../pages/ForbiddenPage.jsx';
 import { MatchesPage, PlayersPage, TeamsPage, TournamentsPage } from '../pages/public/ListPages.jsx';
-import { AskAiPage, PlayerPage, PointsTablePage, TeamPage, TournamentPage } from '../pages/public/DetailPages.jsx';
+import { PlayerPage, PointsTablePage, TeamPage, TournamentPage } from '../pages/public/DetailPages.jsx';
 import MatchPage from '../pages/public/MatchPage.jsx';
 import ProtectedRoute from './ProtectedRoute.jsx';
 import SessionBootstrap from '../app/SessionBootstrap.jsx';
@@ -21,6 +21,7 @@ const shared = () => import('../components/dashboard/shared.jsx');
 const superAdmin = () => import('../pages/superAdmin/pages.jsx');
 const admin = () => import('../pages/admin/pages.jsx');
 const user = () => import('../pages/user/pages.jsx');
+const aiPages = () => import('../components/ai/ai.jsx');
 const scoring = () => import('../pages/scoring/pages.jsx');
 const workspace = (role, path, layout, children) => ({
   element: <ProtectedRoute roles={[role]} />, children: [{ path, ...page(layouts, layout), children: [...children, { path: '*', element: <NotFoundPage /> }] }],
@@ -43,7 +44,7 @@ export const router = createBrowserRouter([
       { path: '/teams/:teamId', element: <TeamPage /> },
       { path: '/players', element: <PlayersPage /> },
       { path: '/players/:playerId', element: <PlayerPage /> },
-      { path: '/ask-ai', element: <AskAiPage /> },
+      { path: '/ask-ai', ...page(aiPages, 'AskAi') },
       { path: '/login', element: <LoginPage /> },
       { path: '/register', element: <RegisterPage /> },
       { path: '/forbidden', element: <ForbiddenPage /> },
@@ -69,7 +70,7 @@ export const router = createBrowserRouter([
         ...Object.entries({ favorites: 'Favorites', statistics: 'UserStatistics', preferences: 'Preferences' }).map(([path, name]) => ({ path, ...page(user, name) })),
         { path: 'notifications', ...page(shared, 'NotificationsPage') },
         { path: 'profile', ...page(shared, 'ProfilePage') },
-        { path: 'ask-ai', element: <AskAiPage /> },
+        { path: 'ask-ai', ...page(aiPages, 'AskAi') },
       ]),
       { path: '*', element: <NotFoundPage /> },
     ],

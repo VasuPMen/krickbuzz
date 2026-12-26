@@ -1,5 +1,5 @@
 import { eventSchema } from './events.js';
-import { withTimeout } from './publisher.js';
+import { withTimeout } from '../utils/withTimeout.js';
 
 /**
  * Reads the Redis Stream and hands each event to this process. Every API process needs every event for its own viewers, so

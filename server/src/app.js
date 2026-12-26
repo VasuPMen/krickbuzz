@@ -13,8 +13,9 @@ import { buildAuth } from './security/buildAuth.js';
  * Builds the Express application without starting a listener.
  * Dependencies are injected so tests can run without a live database or Redis. `onScoreSaved` is called after each
  * committed score, and `app.locals.auth` lets the live server check tokens the same way.
+ * `aiModels` replaces the configured AI models in tests.
  */
-export function createApp({ config, logger, prisma = null, redis = null, onScoreSaved }) {
+export function createApp({ config, logger, prisma = null, redis = null, onScoreSaved, aiModels }) {
   const app = express();
   app.disable('x-powered-by');
   // Trust exactly the configured number of proxy hops, never "true" (which trusts any client-sent
@@ -37,7 +38,7 @@ export function createApp({ config, logger, prisma = null, redis = null, onScore
   const healthService = createHealthService({ prisma, redis, logger });
   const auth = buildAuth({ config, prisma, logger });
   app.locals.auth = auth;
-  app.use('/api', createApiRouter({ healthService, auth, config, prisma, logger, onScoreSaved }));
+  app.use('/api', createApiRouter({ healthService, auth, config, prisma, logger, onScoreSaved, aiModels }));
 
   app.use(notFound);
   app.use(createErrorHandler(logger));

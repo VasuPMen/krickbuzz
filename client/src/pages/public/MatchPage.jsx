@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLiveMatch } from '../../hooks/useLiveMatch.js';
@@ -9,6 +9,8 @@ import ScoreHeader from '../../components/scoring/ScoreHeader.jsx';
 import { Overs, Scorecard } from '../../components/scoring/Scorecard.jsx';
 import scoring from '../../components/scoring/scoring.module.css';
 import styles from '../../components/public/public.module.css';
+
+const MatchAi = lazy(() => import('../../components/ai/ai.jsx').then((m) => ({ default: m.MatchAi })));
 
 /** The official state is loaded first; live updates start only after that. */
 export default function MatchPage() {
@@ -41,12 +43,13 @@ function Match({ match }) {
       {innings ? (
         <section className={scoring.panel}>
           {match.innings.length > 1 && <Choice label="Innings" value={innings.inningsId} onChange={setShown} options={match.innings.map((i) => [i.inningsId, match.teams.find((t) => t.id === i.battingTeamId).name])} />}
-          <Choice label="Details" value={tab} onChange={setTab} options={[['commentary', 'Commentary'], ['card', 'Scorecard'], ['overs', 'Overs']]} />
+          <Choice label="Details" value={tab} onChange={setTab} options={[['commentary', 'Commentary'], ['card', 'Scorecard'], ['overs', 'Overs'], ['ai', 'Match AI']]} />
           {tab === 'commentary' && (innings.commentary.length === 0 ? <p>The first ball has not been bowled yet.</p> : (
             <ol className={styles.commentary}>{innings.commentary.map((c) => <li key={c.id}><span className={styles.meta}>{c.over ?? '–'}</span><span className={styles.ball}>{c.label}</span><span>{c.text}</span></li>)}</ol>
           ))}
           {tab === 'card' && <Scorecard innings={innings} />}
           {tab === 'overs' && <Overs innings={innings} />}
+          {tab === 'ai' && <Suspense fallback={<p role="status">Loading...</p>}><MatchAi matchId={matchId} version={match.version} /></Suspense>}
         </section>
       ) : <p className={styles.empty}>{publicStatus(match.status) === 'Upcoming' ? 'The scorecard and commentary will appear here when play starts.' : 'No play took place.'}</p>}
       {match.teams.some((t) => t.players.length > 0) && (

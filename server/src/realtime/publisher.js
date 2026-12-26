@@ -1,4 +1,5 @@
 import { runSafeTransaction } from '../repositories/connectionRetry.js';
+import { withTimeout } from '../utils/withTimeout.js';
 import { toEvent } from './events.js';
 
 /** Any fixed number: it names the database lock that lets one publisher work at a time across all API processes. */
@@ -88,10 +89,4 @@ export function createPublisher({ prisma, redis, stream, logger, batchSize = 100
     wake() { lastActivity = Date.now(); return run(); },
     async stop() { stopped = true; clearTimeout(timer); await running; },
   };
-}
-
-export function withTimeout(promise, ms) {
-  let timer;
-  const limit = new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error('timeout'), { name: 'TimeoutError' })), ms); });
-  return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
 }

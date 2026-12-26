@@ -17,6 +17,7 @@ export default function AppShell() {
           <Link to="/tournaments">Tournaments</Link>
           <Link to="/teams">Teams</Link>
           <Link to="/players">Players</Link>
+          <Link to="/ask-ai">Ask AI</Link>
           {role && <Link to={HOME[role]}>{WORKSPACE[role]}</Link>}
           {status === 'authenticated' ? (
             <Link to="/account">Account</Link>

@@ -105,14 +105,3 @@ export function PlayerPage() {
     </Loaded>
   );
 }
-
-/** Match AI is Phase 11. Until then this page says so and offers nothing that does not work. */
-export function AskAiPage() {
-  return (
-    <section>
-      <h1>Ask Match AI</h1>
-      <p>Questions about matches and players will be answered here. This is not available yet.</p>
-      <Link to="/matches">Browse matches</Link>
-    </section>
-  );
-}
