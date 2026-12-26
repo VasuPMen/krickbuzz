@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
+import { useLiveMatch } from '../../hooks/useLiveMatch.js';
 import { useScoringCommand, useScoringMatch } from '../../hooks/useScoring.js';
 import { commandPath } from '../../services/scoringService.js';
 import { newKey } from '../../components/scoring/event.js';
@@ -36,6 +38,11 @@ export default function ScoringPage() {
 function Workspace({ match, offline }) {
   const { matchId } = match;
   const command = useScoringCommand(matchId);
+  const queryClient = useQueryClient();
+  // The score was changed from another screen: load it here too.
+  useLiveMatch(matchId, ({ sequence }) => {
+    if (sequence > match.version && !command.busy) queryClient.invalidateQueries({ queryKey: ['scoring'] });
+  });
   const [openers, setOpeners] = useState(null);
   const [tab, setTab] = useState('history');
   const [shown, setShown] = useState(null);

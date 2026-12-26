@@ -12,6 +12,8 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:4000',
         changeOrigin: false,
+        // Live updates use a WebSocket on /api/live.
+        ws: true,
       },
     },
   },

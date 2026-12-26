@@ -42,6 +42,18 @@ export function canAccessOwned(actor, ownerId, { allowSuperAdminRead = false, wr
   return allowSuperAdminRead && !write && actor.role === ROLES.SUPER_ADMIN;
 }
 
+/**
+ * Live match updates (Phase 8). Users may watch any match and Super Admin may monitor any match. An Admin is limited to the
+ * matches it created, and a Scoring Operator to the match it is assigned to. Watching never allows scoring.
+ */
+export function canWatchMatch(actor, { createdById, operatorId }) {
+  if (!actor?.id) return false;
+  if (actor.role === ROLES.USER || actor.role === ROLES.SUPER_ADMIN) return true;
+  if (actor.role === ROLES.ADMIN) return createdById === actor.id;
+  if (actor.role === ROLES.SCORING_OPERATOR) return operatorId === actor.id;
+  return false;
+}
+
 /** Throws 403 unless `canAccessOwned` allows the action. Use in services. */
 export function assertCanAccessOwned(actor, ownerId, options) {
   if (!canAccessOwned(actor, ownerId, options)) {

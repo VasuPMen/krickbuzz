@@ -9,7 +9,7 @@ import { AppError } from '../utils/AppError.js';
  * Scoring Operator routes. Only SCORING_OPERATOR may call them, and the service checks on every call that this operator
  * is the one assigned to the match. Match and innings ids come from the path, never from the body.
  */
-export function createScoringRouter({ auth, prisma, logger }) {
+export function createScoringRouter({ auth, prisma, logger, onScoreSaved }) {
   const router = Router();
 
   if (!auth || !prisma) {
@@ -18,7 +18,7 @@ export function createScoringRouter({ auth, prisma, logger }) {
   }
 
   const onRetry = (event) => logger?.warn({ scope: 'scoring', ...event }, 'database retry');
-  const service = createScoringService({ prisma, audit: auth.audit, onRetry });
+  const service = createScoringService({ prisma, audit: auth.audit, onRetry, onSaved: onScoreSaved });
   router.use(createAuthenticate({ authService: auth.service, tokens: auth.tokens }), authorize(ROLES.SCORING_OPERATOR));
 
   const params = z.object({ matchId: z.string().min(1).max(64), inningsId: z.string().min(1).max(64).optional() });

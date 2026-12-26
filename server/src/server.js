@@ -6,6 +6,7 @@ import { createLogger } from './config/logger.js';
 import { createPrismaClient } from './config/prisma.js';
 import { createRedisClient } from './config/redis.js';
 import { createApp } from './app.js';
+import { createRealtime } from './realtime/index.js';
 import { assertStartupDatabase } from './config/databaseGuard.js';
 
 // Local development reads the root .env. In production, platform variables are used instead.
@@ -39,14 +40,22 @@ async function main() {
     redis.connect().catch(() => logger.warn('redis not reachable at startup'));
   }
 
-  const app = createApp({ config, logger, prisma, redis });
+  let realtime = null;
+  const app = createApp({ config, logger, prisma, redis, onScoreSaved: () => realtime?.scoreSaved() });
   const server = app.listen(config.PORT, () => {
     logger.info({ port: config.PORT }, 'krikbuzz api listening');
   });
+  if (app.locals.auth) {
+    realtime = createRealtime({ server, config, auth: app.locals.auth, prisma, redis, logger });
+    realtime.start();
+  }
 
   const shutdown = (signal) => {
     logger.info({ signal }, 'shutting down');
+    // Live connections would keep the server open, so they end first. Viewers reconnect and catch up.
+    const liveStopped = realtime?.stop();
     server.close(async () => {
+      await liveStopped;
       await Promise.allSettled([prisma?.$disconnect(), redis?.quit()]);
       process.exit(0);
     });

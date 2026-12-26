@@ -5,6 +5,7 @@ import { useAuthStore } from '../stores/authStore.js';
  * Set VITE_API_BASE_URL only for builds where the API is on another origin.
  */
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
+export { BASE_URL as API_BASE_URL };
 
 /** Pause before retrying a lost refresh race, so the winner's cookie is stored first. */
 const ROTATION_RETRY_DELAY_MS = 300;
@@ -76,7 +77,7 @@ export async function refreshSession() {
 let refreshInFlight = null;
 
 /** One shared refresh per tab: concurrent 401s trigger a single refresh, not several. */
-function refreshOnce() {
+export function refreshAccessToken() {
   if (!refreshInFlight) {
     refreshInFlight = refreshSession()
       .then((payload) => payload.accessToken)
@@ -97,7 +98,7 @@ export async function apiRequest(path, { method = 'GET', body, signal, auth = fa
   let response = await send(path, { method, body, signal, token, client });
 
   if (auth && response.status === 401 && !path.startsWith('/auth/')) {
-    token = await refreshOnce();
+    token = await refreshAccessToken();
     if (token) response = await send(path, { method, body, signal, token, client });
   }
 

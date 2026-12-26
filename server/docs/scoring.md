@@ -11,7 +11,7 @@
 | `src/routes/scoring.routes.js` | The operator API |
 
 `src/scoring/` is pure: no database, clock, randomness or network. The same history always gives the same score.
-Outbox events come in Phase 8.
+Every saved change also produces a live event: see [live-updates.md](live-updates.md).
 
 ## Operator API
 

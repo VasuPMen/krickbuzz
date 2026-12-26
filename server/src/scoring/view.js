@@ -83,6 +83,21 @@ export function nextChoices(state) {
   };
 }
 
+/** The public score of a match, as sent to everyone watching it. */
+export function publicState(status, replayed, inningsIds, nameOf, result) {
+  const innings = replayed.innings.map((entry, i) => {
+    const summary = describeInnings(entry);
+    const batter = (id) => id && { id, name: nameOf(id), runs: entry.state.batters[id].runs, balls: entry.state.batters[id].balls };
+    const { currentBowlerId: id } = summary;
+    const figures = id && entry.state.bowlers[id];
+    return {
+      inningsId: inningsIds[i], number: i + 1, ...summary, striker: batter(summary.strikerId), nonStriker: batter(summary.nonStrikerId),
+      bowler: id && { id, name: nameOf(id), overs: oversText(figures.legalBalls), runs: figures.runsConceded, wickets: figures.wickets },
+    };
+  });
+  return { status, innings, result };
+}
+
 /** The scorecard and overs of one innings. `rows` is its stored history. */
 export function inningsView(entry, innings, rows, nameOf) {
   const { inningsId, ...summary } = { inningsId: innings.id, ...describeInnings(entry) };

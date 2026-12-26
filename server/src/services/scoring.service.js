@@ -6,7 +6,8 @@ import { FORMAT_RULES, ScoringError, normalizeEvent } from '../scoring/rules.js'
 import { needsBatter } from '../scoring/engine.js';
 import { describeInnings, effectiveHistory, replayMatch, resultText } from '../scoring/match.js';
 import { deriveTables, eventContent, isLegalBall, sameEvent } from '../scoring/records.js';
-import { DISMISSAL_DETAILS, historyView, inningsView, nextChoices } from '../scoring/view.js';
+import { DISMISSAL_DETAILS, commentary, eventLabel, historyView, inningsView, nextChoices, publicState } from '../scoring/view.js';
+import { saveEvent } from '../realtime/events.js';
 import {
   completeInningsCommandSchema, completeMatchCommandSchema, correctionCommandSchema, deliveryCommandSchema,
   endMatchEarlyCommandSchema, startInningsCommandSchema,
@@ -33,14 +34,14 @@ const isLockTimeout = (error) => error?.code === 'P2010' && error?.meta?.code ==
  * rests on a stale or stored total. A stale `expectedVersion` is refused, and a repeated idempotency key returns the
  * first result without scoring again. Deliveries are only ever added; statistics tables are derived from them.
  */
-export function createScoringService({ prisma, audit, now = () => new Date(), newId = () => crypto.randomUUID(), onRetry }) {
+export function createScoringService({ prisma, audit, now = () => new Date(), newId = () => crypto.randomUUID(), onRetry, onSaved }) {
   const db = withReadRetry(prisma, { onRetry });
 
   /** Runs `body` with the match and operator locked, after checking that this operator may score this match. */
   async function scoringTransaction({ actor, matchId, action, requestId }, body) {
     let denied = null;
     try {
-      return await runSafeTransaction(prisma, async (tx) => {
+      const saved = await runSafeTransaction(prisma, async (tx) => {
         await tx.$executeRawUnsafe(`SET LOCAL lock_timeout = '${LOCK_WAIT_MS}ms'`);
         await lock(() => tx.$queryRaw`SELECT id FROM "Match" WHERE id = ${matchId} FOR UPDATE`, 'MATCH_BUSY', 'match');
         const assignment = await tx.matchAssignment.findFirst({ where: { matchId, active: true } });
@@ -55,6 +56,9 @@ export function createScoringService({ prisma, audit, now = () => new Date(), ne
         const match = await tx.match.findUnique({ where: { id: matchId }, include: MATCH_SCOPE });
         return body(tx, match);
       }, { onRetry });
+      // Only now is the change committed, so only now may anyone be told about it.
+      if (!saved.duplicate) onSaved?.(matchId);
+      return saved;
     } catch (error) {
       if (denied && error instanceof AppError && error.statusCode === 403) {
         await audit.record({
@@ -143,6 +147,19 @@ export function createScoringService({ prisma, audit, now = () => new Date(), ne
     }
   }
 
+  /**
+   * Saves the live event for a change, in the same transaction. Its sequence is the new match version, which rises by one
+   * for every change, so a match's events have no gaps.
+   */
+  async function announce(tx, match, type, replayed, { status = match.status, inningsId = null, result = replayed.result, ...details } = {}) {
+    const nameOf = names(match);
+    const named = result && { ...result, summary: resultText(result, result.winnerTeamId && teamName(match, result.winnerTeamId)) };
+    await saveEvent(tx, {
+      id: newId(), matchId: match.id, sequence: match.version + 1, type, inningsId, createdAt: now(),
+      payload: { ...details, state: publicState(status, replayed, match.innings.map((i) => i.id), nameOf, named) },
+    });
+  }
+
   async function changeStatus(tx, match, toStatus, actor, reason, data = {}) {
     await tx.match.update({ where: { id: match.id }, data: { ...data, status: toStatus, version: { increment: 1 } } });
     if (toStatus !== match.status) {
@@ -225,6 +242,7 @@ export function createScoringService({ prisma, audit, now = () => new Date(), ne
         await tx.innings.create({ data: row });
         await rebuild(tx, tablesOf(next, replayed)[number - 1]);
         await changeStatus(tx, match, 'LIVE', actor, `innings ${number} started`);
+        await announce(tx, next, 'INNINGS_STARTED', replayed, { status: 'LIVE', inningsId: row.id });
         await audit.record({
           actorId: actor.id, action: 'INNINGS_START', targetType: 'Innings', targetId: row.id, result: 'SUCCESS', requestId,
           after: { matchId: match.id, number, battingTeamId, target: row.target, strikerId, nonStrikerId, bowlerId },
@@ -263,6 +281,10 @@ export function createScoringService({ prisma, audit, now = () => new Date(), ne
         await tx.match.update({ where: { id: match.id }, data: { version: { increment: 1 } } });
         const [oldTables, newTables] = [tablesOf(match, before), tablesOf(match, after)];
         for (let i = 0; i < newTables.length; i += 1) await saveChanges(tx, oldTables[i], newTables[i]);
+        await announce(tx, match, 'DELIVERY_RECORDED', after, {
+          inningsId: innings.id,
+          delivery: { id: row.id, sequence: row.sequence, over: `${row.overNumber}.${row.ballInOver}`, label: eventLabel(row), text: commentary(row, names(match)) },
+        });
         return { duplicate: false, delivery, matchVersion: match.version + 1, innings: view(after, index, updated), result: after.result };
       });
     },
@@ -330,6 +352,9 @@ export function createScoringService({ prisma, audit, now = () => new Date(), ne
         for (const table of tables) await rebuild(tx, table);
         if (reopened && match.status === 'INNINGS_BREAK') await changeStatus(tx, match, 'LIVE', actor, `innings ${index + 1} reopened by a correction`);
         else await tx.match.update({ where: { id: match.id }, data: { version: { increment: 1 } } });
+        await announce(tx, match, 'SCORE_CORRECTED', after, {
+          inningsId: innings.id, status: reopened ? 'LIVE' : match.status, corrects: rows.map((r) => r.correctsDeliveryId),
+        });
 
         const score = (replayed) => replayed.innings.map((entry) => { const d = describeInnings(entry); return `${d.total}/${d.wickets} (${d.overs})`; });
         await audit.record({
@@ -367,6 +392,7 @@ export function createScoringService({ prisma, audit, now = () => new Date(), ne
           data: { status: 'COMPLETED', completedAt: now(), endReason: state.endReason, version: innings.version + 1 },
         });
         await changeStatus(tx, match, index === 0 ? 'INNINGS_BREAK' : 'LIVE', actor, `innings ${index + 1} completed`);
+        await announce(tx, match, 'INNINGS_COMPLETED', replayed, { status: index === 0 ? 'INNINGS_BREAK' : 'LIVE', inningsId: innings.id });
         await audit.record({
           actorId: actor.id, action: 'INNINGS_COMPLETE', targetType: 'Innings', targetId: innings.id, result: 'SUCCESS', requestId,
           after: { total: describeInnings(replayed.innings[index]).total, wickets: state.wickets, endReason: state.endReason },
@@ -380,7 +406,8 @@ export function createScoringService({ prisma, audit, now = () => new Date(), ne
       const command = completeMatchCommandSchema.parse(input);
       return scoringTransaction({ actor, matchId: command.matchId, action: 'MATCH_COMPLETE', requestId }, async (tx, match) => {
         assertVersion(match.version, command.expectedVersion);
-        const { result, innings } = match.status === 'LIVE' ? replay(match) : { result: null };
+        const replayed = match.status === 'LIVE' ? replay(match) : { result: null };
+        const { result, innings } = replayed;
         if (!result) throw conflict('MATCH_NOT_DECIDED', 'The match has no result yet');
         const second = match.innings[1];
         if (second.status !== 'COMPLETED') {
@@ -389,7 +416,7 @@ export function createScoringService({ prisma, audit, now = () => new Date(), ne
             data: { status: 'COMPLETED', completedAt: now(), endReason: innings[1].state.endReason, version: second.version + 1 },
           });
         }
-        return finish(tx, match, actor, requestId, 'MATCH_COMPLETE', 'COMPLETED', result, 'result decided');
+        return finish(tx, match, replayed, actor, requestId, 'MATCH_COMPLETE', 'COMPLETED', result, 'result decided');
       });
     },
 
@@ -402,7 +429,8 @@ export function createScoringService({ prisma, audit, now = () => new Date(), ne
       return scoringTransaction({ actor, matchId: command.matchId, action: 'MATCH_END_EARLY', requestId }, async (tx, match) => {
         assertVersion(match.version, command.expectedVersion);
         if (!['READY', 'LIVE', 'INNINGS_BREAK'].includes(match.status)) throw conflict('MATCH_NOT_OPEN', 'The match is not open');
-        if (match.innings.length > 0 && replay(match).result) {
+        const replayed = match.innings.length > 0 ? replay(match) : { innings: [], result: null };
+        if (replayed.result) {
           throw conflict('MATCH_ALREADY_DECIDED', 'The score has already decided this match. Complete it instead.');
         }
         const played = match.innings.some((i) => effectiveHistory(i.deliveries).some((d) => d.kind === 'BALL'));
@@ -413,7 +441,7 @@ export function createScoringService({ prisma, audit, now = () => new Date(), ne
           });
         }
         const type = played ? 'NO_RESULT' : 'ABANDONED';
-        return finish(tx, match, actor, requestId, 'MATCH_END_EARLY', type, { type, winnerTeamId: null, margin: null }, command.reason);
+        return finish(tx, match, replayed, actor, requestId, 'MATCH_END_EARLY', type, { type, winnerTeamId: null, margin: null }, command.reason);
       });
     },
 
@@ -576,9 +604,10 @@ export function createScoringService({ prisma, audit, now = () => new Date(), ne
     }
   }
 
-  async function finish(tx, match, actor, requestId, action, status, result, reason) {
+  async function finish(tx, match, replayed, actor, requestId, action, status, result, reason) {
     const summary = resultText(result, result.winnerTeamId ? teamName(match, result.winnerTeamId) : null);
     await changeStatus(tx, match, status, actor, reason, { resultType: result.type, winnerTeamId: result.winnerTeamId, resultSummary: summary });
+    await announce(tx, match, 'MATCH_ENDED', replayed, { status, result });
     await audit.record({
       actorId: actor.id, action, targetType: 'Match', targetId: match.id, result: 'SUCCESS', requestId,
       before: { status: match.status }, after: { status, resultType: result.type, winnerTeamId: result.winnerTeamId, summary, reason },

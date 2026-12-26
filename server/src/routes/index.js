@@ -9,7 +9,7 @@ import { createScoringRouter } from './scoring.routes.js';
  * Registers all API routes under /api.
  * Later phases add their own route modules here.
  */
-export function createApiRouter({ healthService, auth, config, prisma, logger }) {
+export function createApiRouter({ healthService, auth, config, prisma, logger, onScoreSaved }) {
   const router = Router();
   const health = createHealthController(healthService);
 
@@ -21,7 +21,7 @@ export function createApiRouter({ healthService, auth, config, prisma, logger })
   router.use('/auth', createAuthRouter({ auth, config }));
   router.use('/super-admin', createSuperAdminRouter({ auth, prisma, healthService }));
   router.use('/admin', createAdminOpsRouter({ auth, prisma, logger }));
-  router.use('/scoring', createScoringRouter({ auth, prisma, logger }));
+  router.use('/scoring', createScoringRouter({ auth, prisma, logger, onScoreSaved }));
 
   return router;
 }
