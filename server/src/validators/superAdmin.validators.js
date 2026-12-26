@@ -19,6 +19,7 @@ export const updateUserSchema = z
 export const userListQuerySchema = z.object({
   role: z.enum(['SUPER_ADMIN', 'ADMIN', 'SCORING_OPERATOR', 'USER']).optional(),
   status: z.enum(['ACTIVE', 'SUSPENDED']).optional(),
+  search: z.string().trim().min(1).max(100).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });

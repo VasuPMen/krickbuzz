@@ -38,6 +38,18 @@ npm run install:all
 
 `db:validate` only parses the schema, but Prisma still requires `DATABASE_URL` to be set. It makes no connection.
 
+## Workspaces
+
+| Role | Address | API |
+|---|---|---|
+| Everyone | `/` | `/api/public` |
+| Super Admin | `/super-admin` | `/api/super-admin`, `/api/super-admin-views` |
+| Admin | `/admin` | `/api/admin`, `/api/admin-views` |
+| Scoring Operator | `/scoring` | `/api/scoring` |
+| User | `/user` | `/api/user` |
+
+Profile and notifications of any signed-in person are under `/api/me`. The server checks the role on every request.
+
 ## Health endpoints
 
 - `GET /api/health/live`: process is up. Does not touch dependencies.

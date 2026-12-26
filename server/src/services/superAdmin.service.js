@@ -119,6 +119,7 @@ export function createSuperAdminService({ prisma, passwords, audit, now = () => 
       const where = {};
       if (query.role) where.role = query.role;
       if (query.status) where.status = query.status;
+      if (query.search) where.OR = ['email', 'displayName'].map((field) => ({ [field]: { contains: query.search, mode: 'insensitive' } }));
       const [rows, total] = await Promise.all([
         prisma.user.findMany({ where, orderBy: { createdAt: 'desc' }, ...offset(query) }),
         prisma.user.count({ where }),

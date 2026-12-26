@@ -11,13 +11,15 @@ export { BASE_URL as API_BASE_URL };
 const ROTATION_RETRY_DELAY_MS = 300;
 
 export class ApiError extends Error {
-  constructor(status, code, message, requestId, details) {
+  constructor(status, code, message, requestId, details, payload) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.requestId = requestId;
     this.details = details;
+    // The whole answer, for the few errors that carry data, such as a health report.
+    this.payload = payload;
   }
 }
 
@@ -46,6 +48,7 @@ async function readError(response) {
     error?.message ?? `Request failed with status ${response.status}`,
     error?.requestId,
     error?.details,
+    payload,
   );
 }
 

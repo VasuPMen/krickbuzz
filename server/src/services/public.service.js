@@ -9,14 +9,18 @@ const GROUPS = {
 };
 /** Statistics count finished matches only, so a score that may still be corrected never changes a record. */
 const FINISHED = { match: { status: { in: ['COMPLETED', 'NO_RESULT'] } } };
-const TEAM = { id: true, name: true, countryCode: true, logoUrl: true };
-const PLAYER = { id: true, fullName: true, role: true, photoUrl: true, team: { select: TEAM } };
-const TOURNAMENT = { id: true, name: true, format: true, status: true, description: true, startDate: true, endDate: true };
-const MATCH_CARD = {
+export const TEAM = { id: true, name: true, countryCode: true, logoUrl: true };
+export const PLAYER = { id: true, fullName: true, role: true, photoUrl: true, team: { select: TEAM } };
+export const TOURNAMENT = { id: true, name: true, format: true, status: true, description: true, startDate: true, endDate: true };
+export const MATCH_CARD = {
   id: true, format: true, status: true, scheduledStart: true, resultSummary: true, winnerTeamId: true,
   teamA: { select: TEAM }, teamB: { select: TEAM }, tournament: { select: { id: true, name: true } }, venue: { select: { name: true, city: true } },
   innings: { orderBy: { number: 'asc' }, select: { number: true, battingTeamId: true, scorecard: { select: { totalRuns: true, wickets: true, legalBalls: true } } } },
 };
+
+const groupOf = (status) => Object.keys(GROUPS).find((group) => GROUPS[group].includes(status));
+/** Adds whether a match is live, upcoming or completed. */
+export const matchCard = (match) => ({ ...match, group: groupOf(match.status) });
 
 const round = (value, places) => Math.round(value * 10 ** places) / 10 ** places;
 const ratio = (value, count, unit = 1) => (count === 0 ? null : round((value * unit) / count, 2));
@@ -69,8 +73,6 @@ export function playerFigures(batting, bowling) {
 export function createPublicService({ prisma, scoring }) {
   const db = withReadRetry(prisma);
   const notFound = (what) => new AppError(404, `${what.toUpperCase()}_NOT_FOUND`, `${what} not found`);
-  const groupOf = (status) => Object.keys(GROUPS).find((group) => GROUPS[group].includes(status));
-  const card = (match) => ({ ...match, group: groupOf(match.status) });
   const soonest = [{ scheduledStart: 'asc' }, { id: 'asc' }];
   const newest = [{ scheduledStart: 'desc' }, { id: 'desc' }];
   const visible = { status: { not: 'INACTIVE' } };
@@ -84,7 +86,7 @@ export function createPublicService({ prisma, scoring }) {
 
   const matchesOf = async (where, group, take) => (await db.match.findMany({
     where: { ...where, status: { in: GROUPS[group] } }, orderBy: group === 'completed' ? newest : soonest, take, select: MATCH_CARD,
-  })).map(card);
+  })).map(matchCard);
   const allGroups = async (where) => {
     const [live, upcoming, completed] = await Promise.all(Object.keys(GROUPS).map((group) => matchesOf(where, group, 20)));
     return { live, upcoming, completed };
@@ -115,7 +117,7 @@ export function createPublicService({ prisma, scoring }) {
       const result = await page(db.match, query, {
         where: group ? { status: { in: GROUPS[group] } } : {}, orderBy: group === 'live' || group === 'upcoming' ? soonest : newest, select: MATCH_CARD,
       });
-      return { ...result, items: result.items.map(card) };
+      return { ...result, items: result.items.map(matchCard) };
     },
     getMatch: ({ id }) => scoring.getPublicMatch({ matchId: id }),
 

@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { authService } from '../services/authService.js';
 import { useAuthStore } from '../stores/authStore.js';
 
-/** Signed-in account page. Role-specific dashboards arrive in Phase 10. */
+/** Signed-in account page. */
 export default function AccountPage() {
   const user = useAuthStore((state) => state.user);
   const navigate = useNavigate();

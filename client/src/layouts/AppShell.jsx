@@ -1,7 +1,8 @@
 import { Link, Outlet } from 'react-router-dom';
+import { HOME, WORKSPACE } from '../routes/homes.js';
 import { useAuthStore } from '../stores/authStore.js';
 
-/** Public application shell. Role-specific dashboards get their own layouts in Phase 10. */
+/** Frame around every page. Each role's workspace adds its own layout inside it. */
 export default function AppShell() {
   const status = useAuthStore((state) => state.status);
   const role = useAuthStore((state) => state.user?.role);
@@ -16,7 +17,7 @@ export default function AppShell() {
           <Link to="/tournaments">Tournaments</Link>
           <Link to="/teams">Teams</Link>
           <Link to="/players">Players</Link>
-          {role === 'SCORING_OPERATOR' && <Link to="/scoring">Scoring</Link>}
+          {role && <Link to={HOME[role]}>{WORKSPACE[role]}</Link>}
           {status === 'authenticated' ? (
             <Link to="/account">Account</Link>
           ) : (

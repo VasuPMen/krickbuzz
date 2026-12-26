@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { authService } from '../services/authService.js';
+import { HOME } from '../routes/homes.js';
 import { ApiError } from '../services/apiClient.js';
 
 export default function LoginPage() {
@@ -18,8 +19,7 @@ export default function LoginPage() {
     setError(null);
     try {
       const user = await authService.login({ email, password });
-      const home = user.role === 'SCORING_OPERATOR' ? '/scoring' : '/account';
-      navigate(location.state?.from ?? home, { replace: true });
+      navigate(location.state?.from ?? HOME[user.role], { replace: true });
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : 'Sign-in failed. Please try again.');
     } finally {
