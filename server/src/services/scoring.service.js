@@ -6,6 +6,7 @@ import { FORMAT_RULES, ScoringError, normalizeEvent } from '../scoring/rules.js'
 import { needsBatter } from '../scoring/engine.js';
 import { describeInnings, effectiveHistory, replayMatch, resultText } from '../scoring/match.js';
 import { deriveTables, eventContent, isLegalBall, sameEvent } from '../scoring/records.js';
+import { DISMISSAL_DETAILS, historyView, inningsView, nextChoices } from '../scoring/view.js';
 import {
   completeInningsCommandSchema, completeMatchCommandSchema, correctionCommandSchema, deliveryCommandSchema,
   endMatchEarlyCommandSchema, startInningsCommandSchema,
@@ -13,6 +14,8 @@ import {
 
 const MATCH_SCOPE = {
   toss: true,
+  tournament: { select: { id: true, name: true } },
+  venue: { select: { name: true, city: true, country: true } },
   teamA: { select: { id: true, name: true } },
   teamB: { select: { id: true, name: true } },
   playingXI: { include: { player: { select: { id: true, fullName: true } } }, orderBy: [{ battingPosition: 'asc' }, { playerId: 'asc' }] },
@@ -97,14 +100,29 @@ export function createScoringService({ prisma, audit, now = () => new Date(), ne
     return winnerTeamId === match.teamAId ? match.teamBId : match.teamAId;
   }
 
-  /** Rebuilds the match from its history. `rowsFor` lets a caller try out history that is not stored yet. */
-  function replay(match, { rowsFor = (innings) => innings.deliveries, only = match.innings } = {}) {
+  /** The batting and bowling sides of an innings. The toss decides them, never the operator. */
+  function sidesFor(match, number) {
     const firstId = battingFirst(match);
     const secondId = firstId === match.teamAId ? match.teamBId : match.teamAId;
+    return number === 1 ? { battingTeamId: firstId, bowlingTeamId: secondId } : { battingTeamId: secondId, bowlingTeamId: firstId };
+  }
+
+  /** What must be in place before scoring starts. The caller has already checked the assignment. */
+  function readinessOf(match) {
+    return {
+      playingXI: [match.teamAId, match.teamBId].every((teamId) => xiOf(match, teamId).length === 11),
+      toss: Boolean(match.toss),
+      markedReady: match.status === 'READY',
+    };
+  }
+
+  /** Rebuilds the match from its history. `rowsFor` lets a caller try out history that is not stored yet. */
+  function replay(match, { rowsFor = (innings) => innings.deliveries, only = match.innings } = {}) {
+    const { battingTeamId: first, bowlingTeamId: second } = sidesFor(match, 1);
     return replayMatch({
       rules: FORMAT_RULES[match.format],
-      first: { teamId: firstId, xi: xiOf(match, firstId) },
-      second: { teamId: secondId, xi: xiOf(match, secondId) },
+      first: { teamId: first, xi: xiOf(match, first) },
+      second: { teamId: second, xi: xiOf(match, second) },
       innings: only.map((innings) => ({ rows: rowsFor(innings), closed: innings.endReason === 'NO_BATTER_AVAILABLE' })),
     });
   }
@@ -190,14 +208,16 @@ export function createScoringService({ prisma, audit, now = () => new Date(), ne
         if (match.status !== (number === 1 ? 'READY' : 'INNINGS_BREAK') || number > 2) {
           throw conflict('INNINGS_CANNOT_START', 'An innings can start only in a READY match or during the innings break');
         }
-        const firstId = battingFirst(match);
-        const secondId = firstId === match.teamAId ? match.teamBId : match.teamAId;
-        if (xiOf(match, firstId).length !== 11 || xiOf(match, secondId).length !== 11) {
-          throw conflict('MATCH_NOT_READY', 'Both teams need a playing XI of 11 players');
+        if (!readinessOf(match).playingXI) throw conflict('MATCH_NOT_READY', 'Both teams need a playing XI of 11 players');
+        const { battingTeamId, bowlingTeamId } = sidesFor(match, number);
+        const batting = xiOf(match, battingTeamId);
+        const { strikerId, nonStrikerId, bowlerId } = command;
+        if (strikerId === nonStrikerId || !batting.includes(strikerId) || !batting.includes(nonStrikerId) || !xiOf(match, bowlingTeamId).includes(bowlerId)) {
+          throw new AppError(422, 'INVALID_OPENERS', 'Choose two different batters and a bowler from the playing XIs');
         }
         const row = {
           id: newId(), matchId: match.id, number, status: 'IN_PROGRESS', startedAt: now(), version: 0, lastSequence: 0, target: null, endReason: null,
-          battingTeamId: number === 1 ? firstId : secondId, bowlingTeamId: number === 1 ? secondId : firstId,
+          battingTeamId, bowlingTeamId,
         };
         const next = { ...match, innings: [...match.innings, { ...row, deliveries: [] }] };
         const replayed = replay(next);
@@ -207,7 +227,7 @@ export function createScoringService({ prisma, audit, now = () => new Date(), ne
         await changeStatus(tx, match, 'LIVE', actor, `innings ${number} started`);
         await audit.record({
           actorId: actor.id, action: 'INNINGS_START', targetType: 'Innings', targetId: row.id, result: 'SUCCESS', requestId,
-          after: { matchId: match.id, number, battingTeamId: row.battingTeamId, target: row.target },
+          after: { matchId: match.id, number, battingTeamId, target: row.target, strikerId, nonStrikerId, bowlerId },
         }, tx);
         return { matchVersion: match.version + 1, innings: view(replayed, number - 1, row) };
       });
@@ -397,21 +417,59 @@ export function createScoringService({ prisma, audit, now = () => new Date(), ne
       });
     },
 
-    /** The current score, rebuilt from the history, with the versions the next command must send. */
-    async getScore({ actor, matchId, requestId }) {
-      const assignment = await db.matchAssignment.findFirst({ where: { matchId, active: true } });
-      if (!actor?.id || assignment?.operatorId !== actor.id) {
-        await audit.record({
-          actorId: actor?.id ?? null, action: 'SCORE_VIEW', targetType: 'Match', targetId: matchId, result: 'DENIED', requestId, after: { reason: 'not_assigned' },
-        });
-        throw forbidden();
-      }
-      const match = settled(await db.match.findUnique({ where: { id: matchId }, include: MATCH_SCOPE }));
+    /** The matches this operator is assigned to, with the stored score of each innings. */
+    async listAssignedMatches({ actor }) {
+      const matches = await db.match.findMany({
+        where: { assignments: { some: { operatorId: actor.id, active: true } } },
+        orderBy: { scheduledStart: 'asc' },
+        select: {
+          id: true, format: true, status: true, scheduledStart: true, resultSummary: true,
+          teamA: MATCH_SCOPE.teamA, teamB: MATCH_SCOPE.teamB, tournament: MATCH_SCOPE.tournament, venue: MATCH_SCOPE.venue,
+          innings: {
+            orderBy: { number: 'asc' },
+            select: { number: true, battingTeamId: true, scorecard: { select: { totalRuns: true, wickets: true, legalBalls: true } } },
+          },
+        },
+      });
+      return { items: matches };
+    },
+
+    async getReadiness({ actor, matchId, requestId }) {
+      return readinessView(await assignedMatch(actor, matchId, 'MATCH_READINESS_VIEW', requestId));
+    },
+
+    /** Everything the scoring screen shows, rebuilt from the history, with the versions the next command must send. */
+    async getMatch({ actor, matchId, requestId }) {
+      const match = await assignedMatch(actor, matchId, 'SCORE_VIEW', requestId);
+      const nameOf = names(match);
       const replayed = match.innings.length > 0 ? replay(match) : { innings: [], result: null };
+      const last = replayed.innings.at(-1);
+      const scoring = match.status === 'LIVE' && match.innings.at(-1).status === 'IN_PROGRESS';
+      const upcoming = match.status === 'READY' || match.status === 'INNINGS_BREAK' ? sidesFor(match, match.innings.length + 1) : null;
       return {
-        matchId, status: match.status, version: match.version, result: replayed.result,
-        innings: match.innings.map((innings, i) => view(replayed, i, innings)),
+        matchId, status: match.status, version: match.version, format: match.format, scheduledStart: match.scheduledStart,
+        tournament: match.tournament, venue: match.venue, resultSummary: match.resultSummary,
+        teams: [match.teamA, match.teamB].map((team) => ({
+          ...team, players: match.playingXI.filter((p) => p.teamId === team.id).map((p) => ({ id: p.playerId, name: p.player.fullName })),
+        })),
+        toss: match.toss && { winnerTeamId: match.toss.winnerTeamId, decision: match.toss.decision },
+        readiness: readinessView(match),
+        startNext: upcoming && { number: match.innings.length + 1, ...upcoming },
+        innings: replayed.innings.map((entry, i) => inningsView(entry, match.innings[i], match.innings[i].deliveries, nameOf)),
+        next: scoring ? nextChoices(last.state) : null,
+        dismissals: DISMISSAL_DETAILS,
+        result: replayed.result && { ...replayed.result, summary: resultText(replayed.result, replayed.result.winnerTeamId && teamName(match, replayed.result.winnerTeamId)) },
       };
+    },
+
+    /** The full history of an innings, including rows that were later corrected. */
+    async getHistory({ actor, matchId, inningsId, requestId }) {
+      const match = await assignedMatch(actor, matchId, 'SCORE_VIEW', requestId);
+      const index = findInnings(match, inningsId);
+      const { deliveries } = match.innings[index];
+      const corrections = await db.scoringCorrection.findMany({ where: { originalDelivery: { inningsId } } });
+      const reasons = new Map(corrections.map((c) => [c.originalDeliveryId, c.reason]));
+      return { inningsId, version: match.innings[index].version, items: historyView(replay(match).innings[index], deliveries, names(match), reasons) };
     },
 
     /** Compares the stored statistics with a fresh rebuild from the history. An empty list means they agree. */
@@ -441,6 +499,23 @@ export function createScoringService({ prisma, audit, now = () => new Date(), ne
   };
 
   // ---- Helpers used inside the commands -----------------------------------------------------
+
+  /** Reads a match for its assigned operator. Anyone else gets the same refusal, whether or not the match exists. */
+  async function assignedMatch(actor, matchId, action, requestId) {
+    const assignment = await db.matchAssignment.findFirst({ where: { matchId, active: true } });
+    if (!actor?.id || assignment?.operatorId !== actor.id) {
+      await audit.record({
+        actorId: actor?.id ?? null, action, targetType: 'Match', targetId: matchId, result: 'DENIED', requestId, after: { reason: 'not_assigned' },
+      });
+      throw forbidden();
+    }
+    return settled(await db.match.findUnique({ where: { id: matchId }, include: MATCH_SCOPE }));
+  }
+
+  function readinessView(match) {
+    const checks = readinessOf(match);
+    return { ready: Object.values(checks).every(Boolean), checks };
+  }
 
   function checked(run) {
     try {

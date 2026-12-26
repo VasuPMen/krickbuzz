@@ -1,4 +1,4 @@
-# Krikbuzz Live - official scoring (Phase 6)
+# Krikbuzz Live - official scoring (Phases 6 and 7)
 
 | File | Job |
 |---|---|
@@ -6,10 +6,33 @@
 | `src/scoring/engine.js` | One innings: state in, event in, new state out |
 | `src/scoring/match.js` | Rebuilds innings and match from history; decides target and result |
 | `src/scoring/records.js` | Turns events into rows and state into statistics rows |
+| `src/scoring/view.js` | What the scoring screen shows: scorecard, overs, commentary and allowed choices |
 | `src/services/scoring.service.js` | Transactions, locking, permissions, corrections and audit |
+| `src/routes/scoring.routes.js` | The operator API |
 
 `src/scoring/` is pure: no database, clock, randomness or network. The same history always gives the same score.
-The HTTP routes come in Phase 7, and outbox events in Phase 8.
+Outbox events come in Phase 8.
+
+## Operator API
+
+All paths start with `/api/scoring` and need a signed-in Scoring Operator who is assigned to the match. Anyone else gets the same 403,
+whether or not the match exists, and the attempt is audited.
+
+| Request | Purpose |
+|---|---|
+| `GET /matches` | Matches assigned to this operator |
+| `GET /matches/:matchId` | Match, score, scorecards, and who and what may come next |
+| `GET /matches/:matchId/readiness` | What is still missing before scoring can start |
+| `POST /matches/:matchId/innings` | Start the match, or the second innings. Needs both openers and the bowler |
+| `POST .../innings/:inningsId/deliveries` | Record one event |
+| `POST .../innings/:inningsId/corrections` | Correct one or more events, with a reason |
+| `GET .../innings/:inningsId/history` | Every recorded event, including corrected ones |
+| `POST .../innings/:inningsId/complete` | Confirm that the innings is over |
+| `POST /matches/:matchId/complete` | Finish the match with the result the score decides |
+| `POST /matches/:matchId/end-early` | End a match that cannot go on, with a reason |
+
+The screen is at `/scoring` in the client. It shows what the server sends and never works out a score. A command that got no answer
+blocks new ones until it has been sent again with the same key.
 
 ## Scoring event
 

@@ -187,6 +187,46 @@ describe('retry codes and HTTP exhaustion', () => {
     });
   }
 
+  /** Makes each $transaction call fail as planned: 'before' it starts, 'after' it commits, or not at all. */
+  function failTransactions(prisma, plan) {
+    const real = prisma.$transaction.bind(prisma);
+    const calls = { count: 0 };
+    prisma.$transaction = async (fn) => {
+      const step = plan[calls.count];
+      calls.count += 1;
+      if (step === 'before') throw p1001();
+      const result = await real(fn);
+      if (step === 'after') throw p1001();
+      return result;
+    };
+    return calls;
+  }
+
+  it('sign-in survives a connection that fails before the session is saved, and creates one session', async () => {
+    const env = harness();
+    await env.auth.register({ email: 'signin@example.com', password: PASSWORD, displayName: 'Retry', requestId: 'r' });
+    const find = env.prisma.user.findUnique;
+    let lookups = 0;
+    env.prisma.user.findUnique = async (args) => { lookups += 1; if (lookups === 1) throw p1001(); return find(args); };
+    const calls = failTransactions(env.prisma, ['before']);
+    expect((await env.auth.login({ email: 'signin@example.com', password: PASSWORD, requestId: 'r' })).accessToken).toBeTruthy();
+    expect([lookups, calls.count]).toEqual([2, 2]);
+    expect(env.prisma.refreshToken.rows).toHaveLength(1);
+  });
+
+  it('sign-in reports a lost connection as 503, never as a server fault, and does not repeat a save that may have worked', async () => {
+    const env = harness();
+    await env.auth.register({ email: 'lost@example.com', password: PASSWORD, displayName: 'Retry', requestId: 'r' });
+    const signIn = () => env.auth.login({ email: 'lost@example.com', password: PASSWORD, requestId: 'r' });
+    let calls = failTransactions(env.prisma, ['after']);
+    await expect(signIn()).rejects.toMatchObject({ statusCode: 503, code: 'DATABASE_OUTCOME_UNKNOWN' });
+    expect(calls.count).toBe(1);
+    calls = failTransactions(env.prisma, ['before', 'before', 'before']);
+    await expect(signIn()).rejects.toMatchObject({ statusCode: 503, code: 'DATABASE_UNAVAILABLE' });
+    expect(calls.count).toBe(3);
+    await expect(env.auth.login({ email: 'lost@example.com', password: 'wrong-password-here', requestId: 'r' })).rejects.toMatchObject({ statusCode: 401 });
+  });
+
   it('retry exhaustion over HTTP returns 503 DATABASE_UNAVAILABLE and keeps the refresh cookie', async () => {
     const { loadEnv } = await import('../src/config/env.js');
     const { createApp } = await import('../src/app.js');

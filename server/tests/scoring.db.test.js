@@ -64,7 +64,7 @@ describeDb('Phase 6 scoring service against PostgreSQL', () => {
     });
     await db.toss.create({ data: { matchId: match.id, winnerTeamId: teams[0].id, decision, decidedById: admin.id } });
     await db.matchAssignment.create({ data: { matchId: match.id, operatorId: operator.id, assignedById: admin.id } });
-    return scorer({ match, teams, xi, operator });
+    return scorer({ match, teams, xi, operator, battingFirst: decision === 'BAT' ? 0 : 1 });
   }
 
   /**
@@ -75,8 +75,14 @@ describeDb('Phase 6 scoring service against PostgreSQL', () => {
     const actor = { id: f.operator.id, role: 'SCORING_OPERATOR' };
     const self = {
       ...f, actor, matchVersion: 0, innings: null, state: null,
-      async start() {
-        const started = await scoring.startInnings({ actor, input: { matchId: f.match.id, expectedVersion: self.matchVersion } });
+      openers(battingFirst = f.battingFirst) {
+        const batting = self.innings ? 1 - battingFirst : battingFirst;
+        const [strikerId, nonStrikerId] = f.xi[f.teams[batting].id];
+        return { strikerId, nonStrikerId, bowlerId: f.xi[f.teams[1 - batting].id][0] };
+      },
+      async start(overrides = {}) {
+        const input = { matchId: f.match.id, expectedVersion: self.matchVersion, ...self.openers(), ...overrides };
+        const started = await scoring.startInnings({ actor, input });
         self.matchVersion = started.matchVersion;
         self.innings = started.innings;
         const batting = started.innings.battingTeamId;
@@ -116,7 +122,7 @@ describeDb('Phase 6 scoring service against PostgreSQL', () => {
       },
       finish: () => scoring.completeMatch({ actor, input: { matchId: f.match.id, expectedVersion: self.matchVersion } }),
       endEarly: (reason = 'Rain') => scoring.endMatchEarly({ actor, input: { matchId: f.match.id, expectedVersion: self.matchVersion, reason } }),
-      score: () => scoring.getScore({ actor, matchId: f.match.id }),
+      score: () => scoring.getMatch({ actor, matchId: f.match.id }),
     };
     return self;
   }
@@ -159,7 +165,7 @@ describeDb('Phase 6 scoring service against PostgreSQL', () => {
 
   it('refuses to start a match that is not ready, with an old version, or twice', async () => {
     const s = await fixture();
-    expect(await failure(scoring.startInnings({ actor: s.actor, input: { matchId: s.match.id, expectedVersion: 3 } }))).toMatchObject({ statusCode: 409, code: 'STALE_VERSION' });
+    expect(await failure(s.start({ expectedVersion: 3 }))).toMatchObject({ statusCode: 409, code: 'STALE_VERSION' });
     await db.match.update({ where: { id: s.match.id }, data: { status: 'SCHEDULED' } });
     expect(await failure(s.start())).toMatchObject({ statusCode: 409, code: 'INNINGS_CANNOT_START' });
     await db.match.update({ where: { id: s.match.id }, data: { status: 'READY' } });
@@ -186,7 +192,7 @@ describeDb('Phase 6 scoring service against PostgreSQL', () => {
     await db.matchAssignment.updateMany({ where: { matchId: s.match.id }, data: { active: false } });
     expect(await failure(scoring.recordDelivery({ actor: s.actor, input }))).toMatchObject({ statusCode: 403 });
     expect(await failure(scoring.recordDelivery({ actor: s.actor, input: { ...input, matchId: 'no-such-match' } }))).toMatchObject({ statusCode: 403 });
-    expect(await failure(scoring.getScore({ actor: { id: other.id }, matchId: s.match.id }))).toMatchObject({ statusCode: 403 });
+    expect(await failure(scoring.getMatch({ actor: { id: other.id }, matchId: s.match.id }))).toMatchObject({ statusCode: 403 });
   });
 
   // ---- Recording ------------------------------------------------------------------------------

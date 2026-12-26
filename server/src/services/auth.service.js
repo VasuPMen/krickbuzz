@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { AppError } from '../utils/AppError.js';
 import { createPgRotate } from '../repositories/refreshRotation.js';
-import { withConnectionRetry } from '../repositories/connectionRetry.js';
+import { runSafeTransaction, withConnectionRetry } from '../repositories/connectionRetry.js';
 
 const invalidCredentials = () =>
   new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect');
@@ -154,7 +154,7 @@ export function createAuthService({
     },
 
     async login({ email, password, requestId }) {
-      const user = await prisma.user.findUnique({ where: { email } });
+      const user = await connectionRetry(() => prisma.user.findUnique({ where: { email } }), requestId);
       if (!user) {
         await passwords.verifyUnknownUser(password);
         await audit.record({
@@ -182,8 +182,9 @@ export function createAuthService({
         throw suspended();
       }
 
-      // Session, last-login time and audit record commit together, or not at all.
-      const session = await prisma.$transaction(async (tx) => {
+      // Session, last-login time and audit record commit together, or not at all. A lost connection is a 503, not a 500.
+      // If the outcome is unknown, signing in again is safe: an unused session simply expires.
+      const session = await runSafeTransaction(prisma, async (tx) => {
         const created = await createSession(tx, user);
         await tx.user.update({ where: { id: user.id }, data: { lastLoginAt: now() } });
         await audit.record({
@@ -191,6 +192,9 @@ export function createAuthService({
           result: 'SUCCESS', requestId,
         }, tx);
         return created;
+      }, {
+        ...retry,
+        onRetry: (event) => logger?.warn({ requestId, ...event }, 'database connection attempt failed'),
       });
       return { ...session, user: toPublicUser(user) };
     },

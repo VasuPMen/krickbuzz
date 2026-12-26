@@ -30,6 +30,7 @@ npm run install:all
 | Start frontend only (port 5173) | `npm run dev:client` |
 | Production frontend build | `npm run build:client` |
 | Run server tests | `npm run test:server` |
+| Run client tests | `npm run test:client` |
 | Validate Prisma schema | `npm run db:validate` |
 | Run migrations (dev) | `npm run db:migrate` |
 | Deploy migrations (prod) | `npm --prefix server run db:deploy` |

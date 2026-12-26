@@ -3,6 +3,7 @@ import { createHealthController } from '../controllers/health.controller.js';
 import { createAuthRouter } from './auth.routes.js';
 import { createSuperAdminRouter } from './superAdmin.routes.js';
 import { createAdminOpsRouter } from './adminOps.routes.js';
+import { createScoringRouter } from './scoring.routes.js';
 
 /**
  * Registers all API routes under /api.
@@ -20,6 +21,7 @@ export function createApiRouter({ healthService, auth, config, prisma, logger })
   router.use('/auth', createAuthRouter({ auth, config }));
   router.use('/super-admin', createSuperAdminRouter({ auth, prisma, healthService }));
   router.use('/admin', createAdminOpsRouter({ auth, prisma, logger }));
+  router.use('/scoring', createScoringRouter({ auth, prisma, logger }));
 
   return router;
 }

@@ -4,6 +4,7 @@ import { useAuthStore } from '../stores/authStore.js';
 /** Public application shell. Role-specific dashboards get their own layouts in Phase 10. */
 export default function AppShell() {
   const status = useAuthStore((state) => state.status);
+  const role = useAuthStore((state) => state.user?.role);
 
   return (
     <div className="app-shell">
@@ -11,6 +12,7 @@ export default function AppShell() {
         <Link to="/" className="brand">Krikbuzz Live</Link>
         <nav aria-label="Primary">
           <Link to="/">Home</Link>
+          {role === 'SCORING_OPERATOR' && <Link to="/scoring">Scoring</Link>}
           {status === 'authenticated' ? (
             <Link to="/account">Account</Link>
           ) : (

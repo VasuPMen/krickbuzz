@@ -44,7 +44,10 @@ export const correctionCommandSchema = z.strictObject({
   ])).min(1).max(50),
 });
 
-export const startInningsCommandSchema = z.strictObject({ matchId: id, expectedVersion: version });
+/** The openers are checked before an innings starts. The first delivery is what officially records them. */
+export const startInningsCommandSchema = z.strictObject({
+  matchId: id, expectedVersion: version, strikerId: id, nonStrikerId: id, bowlerId: id,
+});
 export const completeInningsCommandSchema = z.strictObject({
   matchId: id, inningsId: id, expectedVersion: version, noBatterAvailable: z.boolean().optional(),
 });

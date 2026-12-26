@@ -17,8 +17,9 @@ export default function LoginPage() {
     setSubmitting(true);
     setError(null);
     try {
-      await authService.login({ email, password });
-      navigate(location.state?.from ?? '/account', { replace: true });
+      const user = await authService.login({ email, password });
+      const home = user.role === 'SCORING_OPERATOR' ? '/scoring' : '/account';
+      navigate(location.state?.from ?? home, { replace: true });
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : 'Sign-in failed. Please try again.');
     } finally {
