@@ -11,8 +11,8 @@ export function createAuthController({ auth, config }) {
   const cookieOptions = () => ({
     httpOnly: true,
     secure: isProduction,
-    // Production frontend and API are on different domains, so cross-site cookies need SameSite=None.
-    sameSite: isProduction ? 'none' : 'lax',
+    // The website passes /api on to this server, so the cookie always belongs to the website's own address.
+    sameSite: 'lax',
     path: REFRESH_PATH,
     maxAge: auth.tokens.refreshTtlMs,
   });

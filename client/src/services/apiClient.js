@@ -1,12 +1,5 @@
 import { useAuthStore } from '../stores/authStore.js';
 
-/**
- * Base URL for the API. Empty in development (Vite proxies /api).
- * Set VITE_API_BASE_URL only for builds where the API is on another origin.
- */
-const BASE_URL = import.meta.env?.VITE_API_BASE_URL ?? '';
-export { BASE_URL as API_BASE_URL };
-
 /** Pause before retrying a lost refresh race, so the winner's cookie is stored first. */
 const ROTATION_RETRY_DELAY_MS = 300;
 
@@ -30,7 +23,8 @@ async function send(path, { method, body, signal, token, client }) {
   if (body) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
   if (client) headers['X-Krikbuzz-Client'] = 'web';
-  return fetch(`${BASE_URL}/api${path}`, {
+  // Always the website's own address: Vite passes /api on in development and Vercel does in production.
+  return fetch(`/api${path}`, {
     method,
     credentials: 'include',
     headers,

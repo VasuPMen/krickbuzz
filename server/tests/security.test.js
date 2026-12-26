@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import pino from 'pino';
+import { createLogger } from '../src/config/logger.js';
 import jwt from 'jsonwebtoken';
 import { safeError } from '../src/config/logger.js';
 import path from 'node:path';
@@ -472,10 +473,59 @@ describe('Phase 3 review regressions', () => {
   it('production startup requires TRUST_PROXY_HOPS', () => {
     const base = {
       NODE_ENV: 'production', DATABASE_URL: 'postgresql://x', REDIS_URL: 'rediss://x',
-      JWT_SECRET: JWT, REFRESH_TOKEN_SECRET: 'r'.repeat(40),
+      JWT_SECRET: JWT, REFRESH_TOKEN_SECRET: 'r'.repeat(40), PROXY_SECRET: 'p'.repeat(40), FRONTEND_URL: 'https://krikbuzz.example/',
     };
     expect(() => loadEnv(base)).toThrow(/TRUST_PROXY_HOPS/);
     expect(loadEnv({ ...base, TRUST_PROXY_HOPS: '1' }).TRUST_PROXY_HOPS).toBe(1);
+  });
+
+  it('production startup requires the proxy secret and an https website address', () => {
+    const base = {
+      NODE_ENV: 'production', DATABASE_URL: 'postgresql://x', REDIS_URL: 'rediss://x', TRUST_PROXY_HOPS: '3',
+      JWT_SECRET: JWT, REFRESH_TOKEN_SECRET: 'r'.repeat(40), PROXY_SECRET: 'p'.repeat(40), FRONTEND_URL: 'https://krikbuzz.example/',
+    };
+    expect(loadEnv(base).FRONTEND_URL).toBe('https://krikbuzz.example');
+    expect(() => loadEnv({ ...base, PROXY_SECRET: '' })).toThrow(/PROXY_SECRET/);
+    expect(() => loadEnv({ ...base, FRONTEND_URL: '' })).toThrow(/FRONTEND_URL/);
+  });
+
+  describe('behind the website', () => {
+    const SECRET = 'proxy-secret-'.repeat(4);
+    const build = (env = {}) => createApp({ config: buildConfig({ PROXY_SECRET: SECRET, TRUST_PROXY_HOPS: '3', AUTH_RATE_LIMIT_MAX: '2', ...env }), logger: silent, prisma: createFakePrisma() });
+    const login = (app, chain, secret = SECRET) => request(app).post('/api/auth/login').set('X-Krikbuzz-Proxy', secret).set('X-Forwarded-For', chain).send({ email: 'a@b.co', password: 'wrong-password-1' });
+
+    it('refuses requests that did not come through it, except the liveness check', async () => {
+      const app = build();
+      for (const path of ['/api/public/matches', '/api/health', '/api/auth/me', '/api/nope', '/API/public/matches', '/api//health/live']) {
+        const res = await request(app).get(path);
+        expect(res.status, path).toBe(403);
+        expect(res.body.error.code).toBe('USE_THE_WEBSITE');
+      }
+      expect((await login(app, '1.1.1.1', 'wrong')).status).toBe(403);
+      expect((await login(app, '1.1.1.1', `${SECRET}x`)).status).toBe(403);
+      expect((await request(app).get('/api/health/live')).status).toBe(200);
+      expect((await login(app, '1.1.1.1')).status).toBe(401);
+    });
+
+    it('counts each visitor separately, by the address the website reports', async () => {
+      const app = build();
+      const chain = (visitor) => `${visitor}, 76.76.21.9, 172.70.1.1`;
+      expect((await login(app, chain('1.1.1.1'))).status).toBe(401);
+      expect((await login(app, chain('1.1.1.1'))).status).toBe(401);
+      expect((await login(app, chain('1.1.1.1'))).status).toBe(429);
+      expect((await login(app, chain('2.2.2.2'))).status).toBe(401);
+    });
+
+    it('no answer may be stored, and the secret is never logged', async () => {
+      const written = [];
+      const log = createLogger();
+      log[pino.symbols.streamSym] = { write: (line) => written.push(line) };
+      const app = createApp({ config: buildConfig({ PROXY_SECRET: SECRET }), logger: log, prisma: createFakePrisma() });
+      const res = await login(app, '1.1.1.1');
+      expect(res.headers['cache-control']).toBe('no-store');
+      expect(written.join('')).toContain('/api/auth/login');
+      expect(written.join('')).not.toContain(SECRET);
+    });
   });
 
   it('rejects an expired access token', async () => {

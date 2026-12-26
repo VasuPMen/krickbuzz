@@ -25,7 +25,7 @@ export function createPublicRouter({ prisma, requestsPerMinute = 300 }) {
   const compare = format.extend({ a: z.string().min(1).max(64), b: z.string().min(1).max(64) });
   const oneIn = (req) => ({ ...id.parse(req.params), ...format.parse(req.query) });
   // Lists may be a few seconds old. A single match is always current, because viewers reload it after each live event.
-  const send = (run, cache = 'public, max-age=5') => async (req, res) => res.set('Cache-Control', cache).json(await run(req));
+  const send = (run, cache = 'private, max-age=5') => async (req, res) => res.set('Cache-Control', cache).json(await run(req));
 
   router.use(createRateLimiter({ max: requestsPerMinute, windowMs: 60_000 }));
   router.get('/home', send(() => service.home()));

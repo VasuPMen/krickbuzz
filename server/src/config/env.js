@@ -6,7 +6,8 @@ const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
-    FRONTEND_URL: z.url().default('http://localhost:5173'),
+    // Only the origin is kept: a trailing slash would never match what browsers send.
+    FRONTEND_URL: z.url().transform((value) => new URL(value).origin).default('http://localhost:5173'),
     API_BASE_URL: z.url().default('http://localhost:4000'),
     DATABASE_URL: z.string().min(1).optional(),
     REDIS_URL: z.string().min(1).optional(),
@@ -19,6 +20,8 @@ const envSchema = z
     // Number of reverse proxies in front of the API that append to X-Forwarded-For. Must match the
     // real deployment: a wrong value lets clients spoof their IP and bypass rate limits.
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).optional(),
+    // Shared with the website's proxy (Vercel). When set, requests that did not come through it are refused.
+    PROXY_SECRET: optionalSecret,
     AI_PROVIDER: z.enum(['groq', 'gemini']).default('groq'),
     GROQ_API_KEY: z.string().optional(),
     GROQ_MODEL: z.string().optional(),
@@ -31,10 +34,13 @@ const envSchema = z
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== 'production') return;
     // Production must be fully configured; failing here stops the process at startup.
-    for (const key of ['DATABASE_URL', 'REDIS_URL', 'JWT_SECRET', 'REFRESH_TOKEN_SECRET']) {
+    for (const key of ['DATABASE_URL', 'REDIS_URL', 'JWT_SECRET', 'REFRESH_TOKEN_SECRET', 'PROXY_SECRET']) {
       if (!env[key]) {
         ctx.addIssue({ code: 'custom', path: [key], message: 'required in production' });
       }
+    }
+    if (!env.FRONTEND_URL.startsWith('https://')) {
+      ctx.addIssue({ code: 'custom', path: ['FRONTEND_URL'], message: 'must be the https address of the website in production' });
     }
     if (env.TRUST_PROXY_HOPS === undefined) {
       ctx.addIssue({ code: 'custom', path: ['TRUST_PROXY_HOPS'], message: 'required in production (set to the number of proxies in front of the API)' });

@@ -1,4 +1,4 @@
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 
 /**
  * Per-IP limiter for authentication endpoints. The response uses the standard error shape

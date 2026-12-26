@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { API_BASE_URL, refreshAccessToken } from '../services/apiClient.js';
+import { refreshAccessToken } from '../services/apiClient.js';
 import { createLiveClient } from '../services/liveClient.js';
 import { useAuthStore } from '../stores/authStore.js';
+
+/** Live scores connect straight to the API, because Vercel does not pass WebSockets on. Empty in development. */
+const LIVE_URL = import.meta.env.VITE_LIVE_URL || window.location.origin;
 
 /** One connection per tab for the public pages and one for signed-in screens, each shared by every match on screen. */
 const clients = {};
 const liveClient = (guest) => {
   clients[guest] ??= createLiveClient({
-    guest, url: `${(API_BASE_URL || window.location.origin).replace(/^http/, 'ws')}/api/live`,
+    guest, url: `${LIVE_URL.replace(/^http/, 'ws')}/api/live`,
     getToken: () => useAuthStore.getState().accessToken, refresh: refreshAccessToken,
   });
   return clients[guest];

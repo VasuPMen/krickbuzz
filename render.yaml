@@ -1,0 +1,47 @@
+# Render Blueprint for the API. Read server/docs/deployment.md first.
+# Values marked "sync: false" are entered in the Render dashboard and never stored here.
+services:
+  - type: web
+    name: krickbuzz-api
+    runtime: node
+    region: singapore # next to the database
+    plan: free
+    branch: main
+    rootDir: server
+    autoDeployTrigger: "off" # a push never goes live by itself
+    # "npm run release" applies new migrations. When it fails, the previous version keeps running.
+    buildCommand: npm ci --include=dev && npm run db:generate && npm run release
+    startCommand: npm start
+    # The process only: the API keeps working without Redis, so a Redis problem must not take it down.
+    healthCheckPath: /api/health/live
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 26.14.0
+      - key: LOG_LEVEL
+        value: info
+      - key: TRUST_PROXY_HOPS
+        value: "3" # Vercel, Cloudflare and Render's own proxy
+      - key: JWT_SECRET
+        generateValue: true
+      - key: REFRESH_TOKEN_SECRET
+        generateValue: true
+      - key: PROXY_SECRET
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: AI_PROVIDER
+        value: groq
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        sync: false

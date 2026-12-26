@@ -5,8 +5,11 @@ import { withTimeout } from '../utils/withTimeout.js';
  * Reads the Redis Stream and hands each event to this process. Every API process needs every event for its own viewers, so
  * each reads the whole stream; a consumer group would split the events between them. It starts at the newest entry, because
  * anything older comes from PostgreSQL. `onUp` and `onDown` report whether live events can be relied on right now.
+ *
+ * An event ends the wait at once. Waiting 20 seconds when nothing happens keeps an idle server at about 130,000 Redis
+ * commands a month; at 5 seconds it would use the whole free Upstash allowance of 500,000.
  */
-export function createConsumer({ redis, stream, logger, onEvent, onUp, onDown, blockMs = 5000, retryMs = 500, maxRetryMs = 10_000 }) {
+export function createConsumer({ redis, stream, logger, onEvent, onUp, onDown, blockMs = 20_000, retryMs = 500, maxRetryMs = 10_000 }) {
   let connection = null;
   let lastId = null;
   let stopped = false;

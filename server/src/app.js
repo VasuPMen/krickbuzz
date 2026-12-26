@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import pinoHttp from 'pino-http';
 import { requestId } from './middleware/requestId.js';
+import { requireProxy } from './middleware/requireProxy.js';
 import { requireStorableText } from './middleware/storableText.js';
 import { createErrorHandler, notFound } from './middleware/errorHandler.js';
 import { createApiRouter } from './routes/index.js';
@@ -33,6 +34,12 @@ export function createApp({ config, logger, prisma = null, redis = null, onScore
   );
   app.use(helmet());
   app.use(cors({ origin: config.FRONTEND_URL, credentials: true }));
+  app.use('/api', (req, res, next) => {
+    // The website's CDN sits in front of the API and must never keep an answer. The public pages let only the browser do so.
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+  if (config.PROXY_SECRET) app.use(requireProxy(config.PROXY_SECRET));
   app.use(cookieParser());
   app.use(express.json({ limit: '100kb' }));
   app.use(requireStorableText);

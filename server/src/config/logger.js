@@ -35,6 +35,7 @@ export function createLogger({ level = 'info', nodeEnv = 'development' } = {}) {
       paths: [
         'req.headers.authorization',
         'req.headers.cookie',
+        'req.headers["x-krikbuzz-proxy"]',
         'res.headers["set-cookie"]',
         'password',
         '*.password',
@@ -42,6 +43,7 @@ export function createLogger({ level = 'info', nodeEnv = 'development' } = {}) {
         '*.secret',
         '*.JWT_SECRET',
         '*.REFRESH_TOKEN_SECRET',
+        '*.PROXY_SECRET',
         '*.DATABASE_URL',
         '*.REDIS_URL',
         '*.GROQ_API_KEY',

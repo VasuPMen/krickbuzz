@@ -7,7 +7,9 @@ International T20I and ODI cricket platform. JavaScript only (no TypeScript).
 ```
 client/   React + Vite frontend (React Router, TanStack Query, Zustand, Recharts)
 server/   Express API (Zod, pino, ioredis, Prisma) with Vitest + Supertest tests
-  prisma/ schema.prisma (datasource + generator only until Phase 2), seed.js
+  prisma/ schema.prisma, migrations, seed.js
+  docs/   scoring, live updates, analytics, Match AI, notifications, testing, deployment
+render.yaml, client/vercel.json   hosting settings
 .env      local configuration (git-ignored, never committed)
 .env.example  documented variable template
 ```
@@ -33,7 +35,7 @@ npm run install:all
 | Run client tests | `npm run test:client` |
 | Validate Prisma schema | `npm run db:validate` |
 | Run migrations (dev) | `npm run db:migrate` |
-| Deploy migrations (prod) | `npm --prefix server run db:deploy` |
+| Check a deployed site | `npm --prefix server run smoke-test` |
 | Seed development data | `npm run db:seed` |
 
 `db:validate` only parses the schema, but Prisma still requires `DATABASE_URL` to be set. It makes no connection.
@@ -58,5 +60,7 @@ Profile and notifications of any signed-in person are under `/api/me`. The serve
 ## Configuration rules
 
 - Only `VITE_`-prefixed variables reach the browser. Secrets must never use that prefix.
-- In `NODE_ENV=production`, startup fails if `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET` or `REFRESH_TOKEN_SECRET` is missing. Error messages list variable names only, never values.
+- In `NODE_ENV=production`, startup fails if `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `REFRESH_TOKEN_SECRET`, `PROXY_SECRET`, `TRUST_PROXY_HOPS` or an https `FRONTEND_URL` is missing. Error messages list variable names only, never values.
 - Blank values are treated as unset.
+
+Going live is described in [server/docs/deployment.md](server/docs/deployment.md).
