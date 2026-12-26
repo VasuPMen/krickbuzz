@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '../../services/apiClient.js';
-import { errorText, useAction, useApi } from '../../hooks/useApi.js';
+import { errorText, useAction, useApi, withParams } from '../../hooks/useApi.js';
 import { useAuthStore } from '../../stores/authStore.js';
-import { Async, Outcome } from '../dashboard/ui.jsx';
+import { Async, Outcome, Pages, useFilters } from '../dashboard/ui.jsx';
 import styles from '../dashboard/dashboard.module.css';
 import ai from './ai.module.css';
 
@@ -83,7 +83,9 @@ export function AskAi() {
 function Conversations() {
   const [open, setOpen] = useState(null);
   const [fresh, setFresh] = useState(0);
-  const list = useApi('/ai/conversations');
+  const [filters, set] = useFilters([]);
+  const path = withParams('/ai/conversations', { page: filters.page, pageSize: 15 });
+  const list = useApi(path);
   const chosen = useApi(`/ai/conversations/${open}`, { enabled: Boolean(open) });
   const queryClient = useQueryClient();
   const action = useAction();
@@ -92,14 +94,15 @@ function Conversations() {
     <>
       {open
         ? <Async query={chosen}>{(c) => (c.id === open ? <Chat key={`${open}:${c.messages.length}`} conversationId={open} earlier={c.messages} /> : null)}</Async>
-        : <Chat key={fresh} onStarted={() => queryClient.invalidateQueries({ queryKey: ['api', '/ai/conversations'] })} />}
+        : <Chat key={fresh} onStarted={() => queryClient.invalidateQueries({ queryKey: ['api', path] })} />}
       <h2>Your conversations</h2>
       <Outcome action={action} />
       <Async query={list}>
-        {({ items }) => (items.length === 0 ? <p className={styles.empty}>Your questions will be kept here. Only you can see them.</p> : (
+        {({ items, ...paging }) => (paging.total === 0 ? <p className={styles.empty}>Your questions will be kept here. Only you can see them.</p> : (
           <>
             <button type="button" onClick={start}>New conversation</button>
             <ul className={styles.list}>{items.map((c) => <li key={c.id}><button type="button" aria-pressed={open === c.id} onClick={() => setOpen(c.id)}>{c.title}</button><button type="button" disabled={action.busy} aria-label={`Delete ${c.title}`} onClick={async () => { if (await action.run('DELETE', `/ai/conversations/${c.id}`, undefined, 'Conversation deleted.') && open === c.id) start(); }}>Delete</button></li>)}</ul>
+            <Pages data={paging} set={set} />
           </>
         ))}
       </Async>

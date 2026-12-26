@@ -4,10 +4,12 @@ import { createEventLog } from './events.js';
 import { createHub } from './hub.js';
 import { createPublisher } from './publisher.js';
 import { createSocketServer } from './socketServer.js';
+import { createWorker } from './worker.js';
+import { createMatchNotifications } from '../services/matchNotifications.service.js';
 
 /**
  * Live match updates for one API process: publishes the outbox to Redis, reads the stream, and serves viewers over
- * WebSocket. PostgreSQL stays the source of truth. While Redis is down or not configured, viewers are kept current by
+ * WebSocket. It also turns match events into notifications, which needs no Redis. PostgreSQL stays the source of truth. While Redis is down or not configured, viewers are kept current by
  * checking PostgreSQL directly, more slowly but without losing anything.
  */
 export function createRealtime({ server, config, auth, prisma, redis, logger, options = {} }) {
@@ -34,18 +36,19 @@ export function createRealtime({ server, config, auth, prisma, redis, logger, op
     onUp: () => { if (!live) { live = true; hub.reconcile(); schedule(); } },
     onDown: () => { if (live) { live = false; schedule(); } },
   });
+  const notifier = createWorker({ step: createMatchNotifications({ prisma, logger }).step, ...options.notifier });
   const sockets = createSocketServer({ server, auth, prisma: db, hub, allowedOrigin: config.FRONTEND_URL, logger, ...options.sockets });
 
   return {
-    hub, sockets, publisher,
-    start() { publisher?.start(); consumer?.start(); schedule(); },
+    hub, sockets, publisher, notifier,
+    start() { publisher?.start(); notifier.start(); consumer?.start(); schedule(); },
     /** Called after a score was committed. Never delays or fails the request that saved it. */
-    scoreSaved() { publisher?.wake(); },
+    scoreSaved() { publisher?.wake(); notifier.wake(); },
     async stop() {
       stopped = true;
       clearTimeout(timer);
       sockets.stop();
-      await Promise.all([publisher?.stop(), consumer?.stop()]);
+      await Promise.all([publisher?.stop(), consumer?.stop(), notifier.stop()]);
     },
   };
 }

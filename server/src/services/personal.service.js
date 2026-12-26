@@ -14,7 +14,7 @@ const PREFERENCE_FIELDS = Object.fromEntries(Object.keys(DEFAULT_PREFERENCES).ma
  */
 export function createPersonalService({ prisma, audit }) {
   const db = withReadRetry(prisma);
-  const notification = { id: true, type: true, title: true, body: true, readAt: true, createdAt: true };
+  const notification = { id: true, type: true, title: true, body: true, matchId: true, readAt: true, createdAt: true };
 
   return {
     profile: async ({ actor }) => toPublicUser(await db.user.findUnique({ where: { id: actor.id } })),
@@ -47,19 +47,17 @@ export function createPersonalService({ prisma, audit }) {
       const rows = await db.favorite.findMany({ where: { userId: actor.id }, orderBy: { createdAt: 'desc' }, include: { team: { select: TEAM }, player: { select: PLAYER }, tournament: { select: TOURNAMENT } } });
       return { items: rows.map((r) => ({ id: r.id, targetType: r.targetType, target: r[MODEL[r.targetType]] })) };
     },
-    /** Follows a team, player or tournament. Following twice keeps the first one. */
+    /** Follows a team, player or tournament. The database allows each only once. */
     async addFavorite({ actor, input: { targetType, targetId } }) {
       const hidden = targetType === 'TOURNAMENT' ? { status: { not: 'INACTIVE' } } : {};
       if (!(await db[MODEL[targetType]].findFirst({ where: { id: targetId, ...hidden } }))) throw new AppError(404, 'TARGET_NOT_FOUND', 'This cannot be followed because it was not found');
       const data = { userId: actor.id, targetType, [COLUMN[targetType]]: targetId };
-      const existing = await db.favorite.findFirst({ where: data });
-      if (existing) return { id: existing.id, targetType, targetId };
       try {
         const row = await prisma.favorite.create({ data });
         return { id: row.id, targetType, targetId };
       } catch (error) {
         if (error?.code !== 'P2002') throw error;
-        return { id: (await db.favorite.findFirst({ where: data })).id, targetType, targetId };
+        throw new AppError(409, 'ALREADY_FOLLOWING', 'You already follow this');
       }
     },
     async removeFavorite({ actor, id }) {
@@ -77,6 +75,29 @@ export function createPersonalService({ prisma, audit }) {
       const get = async (status, direction) => (await db.match.findMany({ where: { ...where, status: { in: status } }, orderBy: { scheduledStart: direction }, take: 20, select: MATCH_CARD })).map(matchCard);
       const [live, upcoming, completed] = await Promise.all([get(['LIVE', 'INNINGS_BREAK'], 'asc'), get(['SCHEDULED', 'READY'], 'asc'), get(['COMPLETED', 'NO_RESULT', 'ABANDONED', 'CANCELLED'], 'desc')]);
       return { live, upcoming, completed };
+    },
+
+    /** Matches this person opened, newest first. */
+    async history({ actor, query: { page, pageSize } }) {
+      const where = { userId: actor.id };
+      const [rows, total] = await Promise.all([
+        db.watchedMatch.findMany({ where, orderBy: [{ watchedAt: 'desc' }, { matchId: 'asc' }], skip: (page - 1) * pageSize, take: pageSize, select: { watchedAt: true, match: { select: MATCH_CARD } } }),
+        db.watchedMatch.count({ where }),
+      ]);
+      return { items: rows.map((r) => ({ watchedAt: r.watchedAt, match: matchCard(r.match) })), page, pageSize, total, totalPages: Math.ceil(total / pageSize) };
+    },
+    /** Opening a match again only moves it to the top. */
+    async recordWatched({ actor, input: { matchId } }) {
+      if (!(await db.match.findUnique({ where: { id: matchId }, select: { id: true } }))) throw new AppError(404, 'MATCH_NOT_FOUND', 'Match not found');
+      const data = { userId: actor.id, matchId, watchedAt: new Date() };
+      await prisma.watchedMatch.createMany({ data, skipDuplicates: true });
+      await prisma.watchedMatch.updateMany({ where: { userId: actor.id, matchId }, data: { watchedAt: data.watchedAt } });
+      return { matchId };
+    },
+    /** Removes one match from the history, or all of them without an id. Safe to repeat. */
+    async clearHistory({ actor, matchId }) {
+      const { count } = await prisma.watchedMatch.deleteMany({ where: { userId: actor.id, ...(matchId ? { matchId } : {}) } });
+      return { removed: count };
     },
 
     preferences: async ({ actor }) => (await db.notificationPreference.findUnique({ where: { userId: actor.id }, select: PREFERENCE_FIELDS })) ?? DEFAULT_PREFERENCES,

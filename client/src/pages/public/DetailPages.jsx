@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { usePointsTable, usePublicItem } from '../../hooks/usePublic.js';
 import { LinkList, Loaded, MatchGroups, formatDates, roleText } from '../../components/public/shared.jsx';
+import FollowButton from '../../components/public/FollowButton.jsx';
 import styles from '../../components/public/public.module.css';
 
 const TeamAnalytics = lazy(() => import('./AnalyticsPages.jsx').then((m) => ({ default: m.TeamAnalytics })));
@@ -17,6 +18,7 @@ export function TournamentPage() {
         <>
           <h1>{t.name}</h1>
           <p className={styles.meta}>{t.format} · {formatDates(t.startDate, t.endDate)}</p>
+          <FollowButton type="TOURNAMENT" id={t.id} name={t.name} />
           {t.description && <p>{t.description}</p>}
           <p><Link to={`/points-table/${t.id}`}>Points table</Link> · <Link to={`/statistics?tournamentId=${t.id}&format=${t.format}`}>Leaderboards</Link></p>
           <MatchGroups matches={t.matches} />
@@ -64,6 +66,7 @@ export function TeamPage() {
       {(t) => (
         <>
           <h1>{t.name}</h1>
+          <FollowButton type="TEAM" id={t.id} name={t.name} />
           <dl className={styles.figures}>{[['Played', t.record.played], ['Won', t.record.won], ['Lost', t.record.lost], ['Tied', t.record.tied]].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
           <Suspense fallback={waiting}><TeamAnalytics teamId={teamId} /></Suspense>
           <MatchGroups matches={t.matches} />
@@ -95,6 +98,7 @@ export function PlayerPage() {
       {(p) => (
         <>
           <h1>{p.fullName}</h1>
+          <FollowButton type="PLAYER" id={p.id} name={p.fullName} />
           <p className={styles.meta}>{[roleText(p.role), p.battingStyle, p.bowlingStyle].filter(Boolean).join(' · ')}</p>
           {p.team && <p><Link to={`/teams/${p.team.id}`}>{p.team.name}</Link></p>}
           <h2>Statistics</h2>

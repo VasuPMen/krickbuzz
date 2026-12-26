@@ -26,6 +26,6 @@ export function ScoringLayout() {
 }
 /** Follower's home. */
 export function UserLayout() {
-  const links = [['/user', 'My cricket'], ['/user/live', 'Live'], ['/user/upcoming', 'Upcoming'], ['/user/completed', 'Results'], ['/user/favorites', 'Favorites'], useNotificationsLink('/user/notifications'), ['/user/statistics', 'Statistics'], ['/user/ask-ai', 'Ask AI'], ['/user/profile', 'Profile'], ['/user/preferences', 'Preferences']];
+  const links = [['/user', 'My cricket'], ['/user/live', 'Live'], ['/user/upcoming', 'Upcoming'], ['/user/completed', 'Results'], ['/user/favorites', 'Favorites'], useNotificationsLink('/user/notifications'), ['/user/history', 'Match history'], ['/user/statistics', 'Statistics'], ['/user/ask-ai', 'Ask AI'], ['/user/profile', 'Profile'], ['/user/preferences', 'Preferences']];
   return <div className={`${styles.scope} ${styles.home}`}><Nav label="My Krikbuzz" links={links} /><Outlet /></div>;
 }

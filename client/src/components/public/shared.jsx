@@ -57,11 +57,11 @@ export function LinkList({ items, to, empty, describe }) {
 }
 
 export function Pager({ data, onPage }) {
-  if (data.totalPages <= 1) return null;
+  if (data.totalPages <= 1 && data.page <= 1) return null;
   return (
     <nav className={styles.pager} aria-label="Pages">
       <button type="button" disabled={data.page <= 1} onClick={() => onPage(data.page - 1)}>Previous</button>
-      <span>Page {data.page} of {data.totalPages}</span>
+      <span>Page {data.page} of {Math.max(1, data.totalPages)}</span>
       <button type="button" disabled={data.page >= data.totalPages} onClick={() => onPage(data.page + 1)}>Next</button>
     </nav>
   );

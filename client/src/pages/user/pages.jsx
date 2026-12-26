@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useAction, useApi } from '../../hooks/useApi.js';
+import { useAction, useApi, withParams } from '../../hooks/useApi.js';
 import { useHome } from '../../hooks/usePublic.js';
-import { Async, Outcome, SearchBox, Stats } from '../../components/dashboard/ui.jsx';
-import { MatchGroups, MatchList } from '../../components/public/shared.jsx';
+import { Async, Outcome, Pages, SearchBox, Stats, useFilters } from '../../components/dashboard/ui.jsx';
+import { MatchGroups, MatchList, formatTime } from '../../components/public/shared.jsx';
 import { usePublicList } from '../../hooks/usePublic.js';
 import { useAuthStore } from '../../stores/authStore.js';
 import styles from '../../components/dashboard/dashboard.module.css';
@@ -78,15 +78,46 @@ export function UserStatistics() {
   const Top = ({ title, players, field }) => <section className={styles.panel}><h2>{title}</h2>{players.length === 0 ? <p className={styles.empty}>No finished matches yet.</p> : <ol>{players.map((p) => <li key={p.id}><Link to={`/players/${p.id}`}>{p.fullName}</Link>: {p[field]}</li>)}</ol>}</section>;
   return <><h1>Cricket statistics</h1><Async query={useHome()}>{(h) => <><Stats items={[['Matches', h.statistics.matches], ['Runs', h.statistics.runs], ['Wickets', h.statistics.wickets]]} /><Top title="Most runs" players={h.batters} field="runs" /><Top title="Most wickets" players={h.bowlers} field="wickets" /></>}</Async></>;
 }
-const CHOICES = [['matchStart', 'A match starts'], ['matchResult', 'A match finishes'], ['favoriteTeam', 'News about teams I follow'], ['favoritePlayer', 'News about players I follow'], ['liveRelevant', 'Big moments in live matches']];
-export function Preferences() {
-  const query = useApi('/user/preferences');
+/** Matches this person opened while signed in. */
+export function MatchHistory() {
+  const [filters, set] = useFilters([]);
+  const list = useApi(withParams('/user/history', { page: filters.page, pageSize: 12 }));
   const action = useAction();
   return (
     <>
+      <h1>Match history</h1>
+      <p>Matches you opened while signed in. Only you can see this.</p>
+      <Outcome action={action} />
+      <Async query={list}>
+        {(data) => (data.total === 0 ? <p className={styles.empty}>You have not opened a match yet.</p> : (
+          <>
+            <button type="button" disabled={action.busy} onClick={() => action.run('DELETE', '/user/history', undefined, 'Your match history is empty.')}>Clear history</button>
+            <ul className={styles.list}>
+              {data.items.map(({ match: m, watchedAt }) => (
+                <li key={m.id}>
+                  <strong><Link to={`/matches/${m.id}`}>{m.teamA.name} v {m.teamB.name}</Link></strong><span>{m.resultSummary ?? m.tournament.name}</span><small>Opened {formatTime(watchedAt)}</small>
+                  <button type="button" disabled={action.busy} aria-label={`Remove ${m.teamA.name} v ${m.teamB.name}`} onClick={() => action.run('DELETE', `/user/history/${m.id}`, undefined, 'Removed.')}>Remove</button>
+                </li>
+              ))}
+            </ul>
+            <Pages data={data} set={set} />
+          </>
+        ))}
+      </Async>
+    </>
+  );
+}
+const NEWS = [['matchStart', 'A match starts'], ['matchResult', 'A match finishes'], ['liveRelevant', 'Big moments in live matches: innings breaks, and any player reaching 50, 100 or five wickets']];
+const FOLLOWED = [['favoriteTeam', 'Teams I follow'], ['favoritePlayer', 'Players I follow, including when they reach 50, 100 or five wickets']];
+export function Preferences() {
+  const query = useApi('/user/preferences');
+  const action = useAction();
+  const Choices = ({ title, choices, saved }) => <fieldset><legend>{title}</legend>{choices.map(([key, text]) => <label key={key} className={styles.check}><input type="checkbox" checked={saved[key]} disabled={action.busy} onChange={(e) => action.run('PUT', '/user/preferences', { ...saved, [key]: e.target.checked })} />{text}</label>)}</fieldset>;
+  return (
+    <>
       <h1>Preferences</h1>
-      <p>Choose which notifications you want. Match notifications are not sent yet; your choices are saved for when they start.</p>
-      <Async query={query}>{(p) => CHOICES.map(([key, text]) => <label key={key} className={styles.check}><input type="checkbox" checked={p[key]} disabled={action.busy} onChange={(e) => action.run('PUT', '/user/preferences', { ...p, [key]: e.target.checked })} />{text}</label>)}</Async>
+      <p>Notifications appear in your <Link to="/user/notifications">notifications list</Link>. You are never notified about every ball.</p>
+      <Async query={query}>{(p) => <>{Choices({ title: 'Tell me when', choices: NEWS, saved: p })}{Choices({ title: 'For matches of', choices: FOLLOWED, saved: p })}<p className={styles.meta}>Matches of tournaments you follow always count.</p></>}</Async>
       <Outcome action={action} />
     </>
   );

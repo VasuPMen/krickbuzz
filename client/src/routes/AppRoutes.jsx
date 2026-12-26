@@ -70,7 +70,7 @@ export const router = createBrowserRouter([
       workspace('USER', '/user', 'UserLayout', [
         { index: true, ...page(user, 'MyCricket') },
         ...['live', 'upcoming', 'completed'].map((group) => ({ path: group, ...page(user, 'MatchesBy', { group }) })),
-        ...Object.entries({ favorites: 'Favorites', statistics: 'UserStatistics', preferences: 'Preferences' }).map(([path, name]) => ({ path, ...page(user, name) })),
+        ...Object.entries({ favorites: 'Favorites', history: 'MatchHistory', statistics: 'UserStatistics', preferences: 'Preferences' }).map(([path, name]) => ({ path, ...page(user, name) })),
         { path: 'notifications', ...page(shared, 'NotificationsPage') },
         { path: 'profile', ...page(shared, 'ProfilePage') },
         { path: 'ask-ai', ...page(aiPages, 'AskAi') },

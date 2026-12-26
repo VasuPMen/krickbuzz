@@ -51,3 +51,4 @@
   .scroll td { display: grid; grid-template-columns: 7rem minmax(0, 1fr); border: 0; padding: 0.25rem 0; }
   .scroll td::before { content: attr(data-label); color: var(--color-muted); }
 }
+.scope fieldset { border: 1px solid #2b3a5a; border-radius: 8px; margin: 1rem 0; padding: 0.5rem 1rem; }

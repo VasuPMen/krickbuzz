@@ -51,7 +51,7 @@ export function NotificationsPage() {
             <ul className={styles.list}>
               {data.items.map((n) => (
                 <li key={n.id} className={n.readAt ? styles.read : undefined}>
-                  <strong>{n.title}</strong><span>{n.body}</span><small>{formatTime(n.createdAt)}</small>
+                  <strong>{n.matchId ? <Link to={`/matches/${n.matchId}`} onClick={() => { if (!n.readAt) action.run('POST', `/me/notifications/${n.id}/read`); }}>{n.title}</Link> : n.title}</strong><span>{n.body}</span><small>{formatTime(n.createdAt)}</small>
                   {!n.readAt && <button type="button" disabled={action.busy} onClick={() => action.run('POST', `/me/notifications/${n.id}/read`, undefined, 'Marked as read.')}>Mark as read</button>}
                 </li>
               ))}

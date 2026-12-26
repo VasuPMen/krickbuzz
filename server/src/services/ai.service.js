@@ -65,8 +65,13 @@ export function createAiService({ prisma, data, runGraph, logger, now = () => ne
       return result;
     },
 
-    async conversations({ actor }) {
-      return { items: await db.aIConversation.findMany({ where: { userId: actor.id }, orderBy: { updatedAt: 'desc' }, take: 30, select: { id: true, title: true, updatedAt: true } }) };
+    async conversations({ actor, query: { page, pageSize } }) {
+      const where = { userId: actor.id };
+      const [items, total] = await Promise.all([
+        db.aIConversation.findMany({ where, orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }], skip: (page - 1) * pageSize, take: pageSize, select: { id: true, title: true, updatedAt: true } }),
+        db.aIConversation.count({ where }),
+      ]);
+      return { items, page, pageSize, total, totalPages: Math.ceil(total / pageSize) };
     },
     async conversation({ actor, id }) {
       const { title } = await ownConversation(actor, id);

@@ -51,7 +51,7 @@ describeDb('Phase 10 dashboards against PostgreSQL', () => {
     ['SUPER_ADMIN', ['/super-admin/overview', '/super-admin/users', '/super-admin/audit-logs', '/super-admin/configuration', '/super-admin-views/matches', '/super-admin-views/tournaments', '/super-admin-views/roles']],
     ['ADMIN', ['/admin/overview', '/admin/operators', '/admin-views/matches', '/admin-views/tournaments', '/admin-views/players', '/admin-views/teams', '/admin-views/venues']],
     ['SCORING_OPERATOR', ['/scoring/matches']],
-    ['USER', ['/user/favorites', '/user/feed', '/user/preferences']],
+    ['USER', ['/user/favorites', '/user/feed', '/user/preferences', '/user/history']],
   ];
   it.each(AREAS)('only %s can use its own area', async (owner, paths) => {
     for (const path of paths) {
@@ -97,17 +97,33 @@ describeDb('Phase 10 dashboards against PostgreSQL', () => {
     expect((await ok(who.SUPER_ADMIN, 'get', '/super-admin-views/roles')).items.map((r) => r.role)).toEqual(['SUPER_ADMIN', 'ADMIN', 'SCORING_OPERATOR', 'USER']);
   });
 
-  it('favorites: follow once, see those matches, and never touch another person\'s', async () => {
+  it('favorites: a second follow is rejected, see those matches, and never touch another person\'s', async () => {
     const input = { targetType: 'PLAYER', targetId: data.player.id };
-    const both = await Promise.all([ok(who.USER, 'post', '/user/favorites', input), ok(who.USER, 'post', '/user/favorites', input)]);
-    expect(both[0].id).toBe(both[1].id);
+    const both = await Promise.all([1, 2].map(() => call(who.USER, 'post', '/user/favorites', input)));
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect((await call(who.USER, 'post', '/user/favorites', input)).body.error.code).toBe('ALREADY_FOLLOWING');
+    const { id } = both.find((r) => r.status === 200).body;
     expect((await ok(who.USER, 'get', '/user/favorites')).items).toMatchObject([{ targetType: 'PLAYER', target: { fullName: data.player.fullName } }]);
     expect((await ok(who.USER, 'get', '/user/feed')).upcoming.map((m) => m.id)).toEqual([data.match.id]);
     expect((await ok(who.USER2, 'get', '/user/feed')).upcoming).toEqual([]);
-    expect((await call(who.USER2, 'delete', `/user/favorites/${both[0].id}`)).status).toBe(404);
+    expect((await call(who.USER2, 'delete', `/user/favorites/${id}`)).status).toBe(404);
     expect((await call(who.USER, 'post', '/user/favorites', { targetType: 'TEAM', targetId: 'none' })).status).toBe(404);
-    await ok(who.USER, 'delete', `/user/favorites/${both[0].id}`);
+    await ok(who.USER, 'delete', `/user/favorites/${id}`);
     expect((await ok(who.USER, 'get', '/user/favorites')).items).toEqual([]);
+  });
+
+  it('match history: one entry per match, private, and cleared by its owner only', async () => {
+    const open = (person, matchId = data.match.id) => call(person, 'post', '/user/history', { matchId });
+    await Promise.all([open(who.USER), open(who.USER), open(who.USER2)]);
+    const [first] = (await ok(who.USER, 'get', '/user/history')).items;
+    expect((await open(who.USER, 'none')).status).toBe(404);
+    await open(who.USER);
+    const again = await ok(who.USER, 'get', '/user/history');
+    expect(again).toMatchObject({ total: 1, items: [{ match: { id: data.match.id, group: 'upcoming' } }] });
+    expect(again.items[0].watchedAt > first.watchedAt).toBe(true);
+    expect(await ok(who.USER, 'delete', `/user/history/${data.match.id}`)).toEqual({ removed: 1 });
+    expect(await ok(who.USER, 'delete', '/user/history')).toEqual({ removed: 0 });
+    expect((await ok(who.USER2, 'get', '/user/history')).total).toBe(1);
   });
 
   it('notifications, preferences and profile are personal', async () => {

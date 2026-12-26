@@ -67,6 +67,10 @@ export const createUserRouter = (deps) => guarded(deps, [ROLES.USER], (router) =
   router.post('/favorites', json((req) => personal.addFavorite({ actor: req.user, input: favoriteSchema.parse(req.body) })));
   router.delete('/favorites/:id', json((req) => personal.removeFavorite({ actor: req.user, id: idOf(req) })));
   router.get('/feed', json((req) => personal.feed({ actor: req.user })));
+  router.get('/history', json((req) => personal.history({ actor: req.user, query: pageQuerySchema.parse(req.query) })));
+  router.post('/history', json((req) => personal.recordWatched({ actor: req.user, input: z.strictObject({ matchId: id }).parse(req.body) })));
+  router.delete('/history', json((req) => personal.clearHistory({ actor: req.user })));
+  router.delete('/history/:id', json((req) => personal.clearHistory({ actor: req.user, matchId: idOf(req) })));
   router.get('/preferences', json((req) => personal.preferences({ actor: req.user })));
   router.put('/preferences', json((req) => personal.savePreferences({ actor: req.user, input: preferencesSchema.parse(req.body) })));
 });

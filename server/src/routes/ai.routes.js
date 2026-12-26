@@ -6,6 +6,7 @@ import { INSIGHTS, createAiService } from '../services/ai.service.js';
 import { createPublicService } from '../services/public.service.js';
 import { createScoringService } from '../services/scoring.service.js';
 import { AppError } from '../utils/AppError.js';
+import { pageQuerySchema } from '../validators/superAdmin.validators.js';
 
 const id = z.string().min(1).max(64);
 const askSchema = z.strictObject({ question: z.string().trim().min(3).max(500), matchId: id.optional(), conversationId: id.optional() });
@@ -43,7 +44,7 @@ export function createAiRouter({ auth, prisma, config, logger, aiModels }) {
   router.use(createAuthenticate({ authService: auth.service, tokens: auth.tokens }));
   router.post('/ask', perPerson, json((req) => service.ask({ actor: req.user, input: askSchema.parse(req.body) })));
   router.post('/matches/:id/insights', perPerson, json((req) => service.insight({ actor: req.user, matchId: idOf(req), ...insightSchema.parse(req.body) })));
-  router.get('/conversations', json((req) => service.conversations({ actor: req.user })));
+  router.get('/conversations', json((req) => service.conversations({ actor: req.user, query: pageQuerySchema.parse(req.query) })));
   router.get('/conversations/:id', json((req) => service.conversation({ actor: req.user, id: idOf(req) })));
   router.delete('/conversations/:id', json((req) => service.removeConversation({ actor: req.user, id: idOf(req) })));
   return router;

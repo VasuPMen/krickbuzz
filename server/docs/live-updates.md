@@ -14,6 +14,7 @@ viewers that fall behind <- MatchEvent (PostgreSQL)
 - **Checked on Upstash** on 26 December 2026 with two publishers and two readers: in order, about 0.2 seconds from save to viewer.
 - **Redis is not the record.** While it is down or not configured, watched matches are checked in PostgreSQL every 2 seconds, and
   unpublished events wait in the outbox. With Redis up, that check runs every 15 seconds as a safety net.
+- **Notifications** use the same saved events, but come straight from PostgreSQL. See `notifications.md`.
 - **An idle server does not poll**, so the database can go to sleep. It polls only while a match is watched or was scored in the last 10 minutes.
 
 ## Event (version 1)

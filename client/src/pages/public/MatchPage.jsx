@@ -1,8 +1,10 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLiveMatch } from '../../hooks/useLiveMatch.js';
 import { usePublicItem } from '../../hooks/usePublic.js';
+import { apiRequest } from '../../services/apiClient.js';
+import { useAuthStore } from '../../stores/authStore.js';
 import { Loaded, formatTime, publicStatus } from '../../components/public/shared.jsx';
 import { Choice } from '../../components/scoring/fields.jsx';
 import ScoreHeader from '../../components/scoring/ScoreHeader.jsx';
@@ -20,11 +22,24 @@ export default function MatchPage() {
   return <Loaded query={usePublicItem('matches', matchId)} what="Match">{(match) => <Match key={matchId} match={match} />}</Loaded>;
 }
 
+/** Adds this match to the person's own history. It is a convenience, so a failure is not shown. */
+function useMatchHistory(matchId) {
+  const isUser = useAuthStore((s) => s.user?.role === 'USER');
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!isUser) return;
+    apiRequest('/user/history', { method: 'POST', body: { matchId }, auth: true })
+      .then(() => queryClient.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] === 'api' && String(queryKey[1]).startsWith('/user/history') }))
+      .catch(() => {});
+  }, [isUser, matchId, queryClient]);
+}
+
 function Match({ match }) {
   const { matchId } = match;
   const queryClient = useQueryClient();
   const [tab, setTab] = useState('commentary');
   const [shown, setShown] = useState(null);
+  useMatchHistory(matchId);
   const connected = useLiveMatch(matchId, ({ sequence }) => {
     if (sequence > match.version) queryClient.invalidateQueries({ queryKey: ['public', 'matches', matchId] });
   }, { guest: true });

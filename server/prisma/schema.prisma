@@ -176,6 +176,7 @@ model User {
   corrections            ScoringCorrection[]     @relation("CorrectionBy")
   statusChanges          MatchStatusHistory[]    @relation("StatusChangedBy")
   favorites              Favorite[]
+  watchedMatches         WatchedMatch[]
   notifications          Notification[]
   notificationPreference NotificationPreference?
   aiConversations        AIConversation[]
@@ -390,6 +391,8 @@ model Match {
   innings       Innings[]
   events        MatchEvent[]
   outbox        OutboxEvent[]
+  notifications Notification[]
+  watchedBy     WatchedMatch[]
 
   @@index([tournamentId, status])
   @@index([status, scheduledStart])
@@ -705,11 +708,14 @@ model OutboxEvent {
   lastError   String?
   createdAt   DateTime  @default(now())
   publishedAt DateTime?
+  // Set once the notifications this event causes were saved.
+  notifiedAt  DateTime?
 
   match Match @relation(fields: [matchId], references: [id], onDelete: Restrict)
 
   @@unique([matchId, sequence])
   @@index([publishedAt, createdAt])
+  @@index([notifiedAt, matchId, sequence])
 }
 
 model EventConsumerCheckpoint {
@@ -738,6 +744,22 @@ model Favorite {
 
   // One favorite per user and target. Nullable target columns make this a partial rule in SQL.
   @@unique([userId, targetType, teamId, playerId, tournamentId])
+  @@index([teamId])
+  @@index([playerId])
+  @@index([tournamentId])
+}
+
+/// A match someone opened while signed in. Private to that person, who can clear it.
+model WatchedMatch {
+  userId    String
+  matchId   String
+  watchedAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  match Match @relation(fields: [matchId], references: [id], onDelete: Restrict)
+
+  @@id([userId, matchId])
+  @@index([userId, watchedAt])
 }
 
 model Notification {
@@ -748,10 +770,12 @@ model Notification {
   body      String
   // Unique per user so a retried event cannot create a second notification.
   dedupeKey String
+  matchId   String?
   readAt    DateTime?
   createdAt DateTime  @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  match Match? @relation(fields: [matchId], references: [id], onDelete: SetNull)
 
   @@unique([userId, dedupeKey])
   @@index([userId, readAt])
